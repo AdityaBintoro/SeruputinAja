@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { getOrdersFromStorage, ORDERS_UPDATED_EVENT } from '../../utils/orderStorage'
+
+const ORDERS_API_URL = 'http://localhost:3001/api/orders'
 
 function OrderSuccessView({ order }) {
   const navigate = useNavigate()
@@ -11,21 +12,42 @@ function OrderSuccessView({ order }) {
   }, [order])
 
   useEffect(() => {
-    const syncOrder = () => {
-      const latest = getOrdersFromStorage().find((item) => item.id === order.id)
-      if (latest) {
-        setCurrentOrder(latest)
+    if (!order?.id) return
+
+    let active = true
+
+    const syncOrderFromApi = async () => {
+      try {
+        const response = await fetch(ORDERS_API_URL)
+        const result = await response.json()
+        if (!active || !response.ok || !result.success || !Array.isArray(result.data)) {
+          return
+        }
+
+        const latest = result.data.find((item) => item.id === order.id)
+        if (latest) {
+          setCurrentOrder(latest)
+        }
+      } catch {
+        // Abaikan error jaringan sementara saat polling
       }
     }
 
-    window.addEventListener(ORDERS_UPDATED_EVENT, syncOrder)
-    window.addEventListener('storage', syncOrder)
+    syncOrderFromApi()
+
+    if (currentOrder?.paymentStatus === 'Lunas') {
+      return () => {
+        active = false
+      }
+    }
+
+    const intervalId = setInterval(syncOrderFromApi, 3000)
 
     return () => {
-      window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrder)
-      window.removeEventListener('storage', syncOrder)
+      active = false
+      clearInterval(intervalId)
     }
-  }, [order.id])
+  }, [order?.id, currentOrder?.paymentStatus])
 
   const isPaid = currentOrder.paymentStatus === 'Lunas'
 
@@ -42,7 +64,7 @@ function OrderSuccessView({ order }) {
           {isPaid ? '✓' : '◷'}
         </div>
         <p className="mt-4 font-mono text-xs font-semibold text-tan">
-          Nomor Antrean: {currentOrder.id}
+          Nomor Antrean: {currentOrder.queueNumber || currentOrder.id}
         </p>
         <h1 className="mt-1 text-3xl font-bold">
           {isPaid ? 'Pesanan Diterima!' : 'Menunggu Pembayaran Kasir'}

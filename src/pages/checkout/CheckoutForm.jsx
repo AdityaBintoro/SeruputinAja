@@ -12,6 +12,8 @@ function CheckoutForm({
   onNotesChange,
   payment,
   onPaymentChange,
+  cashConfirmed,
+  onCashConfirmedChange,
 }) {
   return (
     <div className="space-y-6">
@@ -63,18 +65,22 @@ function CheckoutForm({
           {PAYMENT_OPTIONS.map(([value, title, description]) => (
             <label
               key={value}
-              className={`cursor-pointer rounded-lg border p-4 transition ${
-                payment === value
+              className={`cursor-pointer rounded-lg border p-4 transition ${payment === value
                   ? 'border-tan bg-tan/5'
                   : 'border-[#39291f]/15 bg-white'
-              }`}
+                }`}
             >
               <input
                 type="radio"
                 name="payment"
                 value={value}
                 checked={payment === value}
-                onChange={() => onPaymentChange(value)}
+                onChange={() => {
+                  onPaymentChange(value)
+                  if (value !== 'cash') {
+                    onCashConfirmedChange(false)
+                  }
+                }}
                 className="mr-2 accent-[#8b5e3c]"
               />
               <span className="font-semibold">{title}</span>
@@ -82,6 +88,26 @@ function CheckoutForm({
             </label>
           ))}
         </div>
+
+        {payment === 'cash' && (
+          <div className="mt-4 rounded-lg border border-[#39291f]/15 bg-white p-4">
+            <p className="text-sm font-medium text-[#39291f]">
+              Konfirmasi Pembayaran di Kasir
+            </p>
+            <p className="mt-1 text-xs text-[#665547]">
+              Pesanan masuk antrean dengan status belum lunas dan baru divalidasi lunas setelah pembayaran diterima kasir.
+            </p>
+            <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={cashConfirmed}
+                onChange={(e) => onCashConfirmedChange(e.target.checked)}
+                className="mt-1 accent-[#8b5e3c]"
+              />
+              <span>Saya mengonfirmasi akan melakukan pembayaran tunai langsung di kasir.</span>
+            </label>
+          </div>
+        )}
       </section>
     </div>
   )

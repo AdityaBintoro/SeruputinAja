@@ -1,3 +1,5 @@
+
+
 import { Navigate, Route, Routes } from 'react-router'
 import KasirFooter from './KasirFooter'
 import KasirHeader from './KasirHeader'
@@ -15,7 +17,7 @@ function KasirPage() {
         <Route path="buat-pesanan" element={<BuatPesanan />} />
         <Route path="menu" element={<DaftarMenu />} />
         <Route path="riwayat" element={<Riwayat />} />
-        <Route path="*" element={<Navigate to="/kasir" replace />} />
+        <Route path="*" element={<Navigate to="/meja-antrean-kasir" replace />} />
       </Routes>
       <KasirFooter />
     </div>

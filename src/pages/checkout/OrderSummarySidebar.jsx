@@ -1,6 +1,12 @@
 import { formatRupiah } from '../../utils/formatCurrency'
 
-function OrderSummarySidebar({ cartItems, cartTotal, fulfillment, payment }) {
+function OrderSummarySidebar({
+  cartItems,
+  cartTotal,
+  fulfillment,
+  payment,
+  disabled = false,
+}) {
   return (
     <aside className="h-fit rounded-xl border border-[#39291f]/10 bg-[#f6efe4] p-5 shadow-sm md:p-6 lg:sticky lg:top-28">
       <h2 className="text-lg font-semibold">Ringkasan Pesanan</h2>
@@ -35,9 +41,14 @@ function OrderSummarySidebar({ cartItems, cartTotal, fulfillment, payment }) {
 
       <button
         type="submit"
-        className="mt-5 w-full rounded-md bg-tan px-4 py-3 text-sm font-medium text-white shadow-sm hover:brightness-110"
+        disabled={disabled}
+        className="mt-5 w-full rounded-md bg-tan px-4 py-3 text-sm font-medium text-white shadow-sm hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {payment === 'gateway' ? 'Lanjut ke Pembayaran' : 'Buat Pesanan'}
+        {disabled
+          ? 'Memproses...'
+          : payment === 'gateway'
+            ? 'Lanjut ke Pembayaran'
+            : 'Buat Pesanan'}
       </button>
     </aside>
   )

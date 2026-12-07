@@ -1,0 +1,74 @@
+[
+  {
+    "id": "espresso",
+    "name": "Espresso",
+    "category": "Kopi",
+    "description": "Shot tunggal, pekat dan bersih.",
+    "price": 18000,
+    "image": "src/assets/img/menu/cappuccino.jpg"
+  },
+  {
+    "id": "kopi-susu-gula-aren",
+    "name": "Kopi Susu Gula Aren",
+    "category": "Kopi",
+    "description": "Espresso, susu segar, dan gula aren.",
+    "price": 24000,
+    "image": "src/assets/img/menu/kopi-susu-gula-aren.jpg"
+  },
+  {
+    "id": "cappuccino",
+    "name": "Cappuccino",
+    "category": "Kopi",
+    "description": "Espresso, susu panas, dan busa tebal.",
+    "price": 26000,
+    "image": "src/assets/img/menu/cappuccino.jpg"
+  },
+  {
+    "id": "americano",
+    "name": "Americano",
+    "category": "Kopi",
+    "description": "Espresso dengan air panas atau es, ringan dan aromatik.",
+    "price": 21000,
+    "image": "src/assets/img/menu/americano.jpg"
+  },
+  {
+    "id": "matcha-latte",
+    "name": "Matcha Latte",
+    "category": "Non-Kopi",
+    "description": "Bubuk teh hijau dan susu segar yang lembut.",
+    "price": 27000,
+    "image": "src/assets/img/menu/matcha-latte.jpg"
+  },
+  {
+    "id": "cokelat-klasik",
+    "name": "Cokelat Klasik",
+    "category": "Non-Kopi",
+    "description": "Kakao pekat berpadu susu dingin atau hangat.",
+    "price": 25000,
+    "image": "src/assets/img/menu/cokelat-klasik.jpg"
+  },
+  {
+    "id": "fresh-lemon-tea",
+    "name": "Fresh Lemon Tea",
+    "category": "Non-Kopi",
+    "description": "Teh seduh segar dengan perasan lemon.",
+    "price": 19000,
+    "image": "src/assets/img/menu/fresh-lemon-tea.jpg"
+  },
+  {
+    "id": "butter-croissant",
+    "name": "Butter Croissant",
+    "category": "Camilan",
+    "description": "Pastry berlapis renyah di luar dan lembut di dalam.",
+    "price": 22000,
+    "image": "src/assets/img/menu/butter-croissant.jpg"
+  },
+  {
+    "id": "kentang-goreng",
+    "name": "Kentang Goreng",
+    "category": "Camilan",
+    "description": "Potongan kentang gurih renyah untuk teman ngopi.",
+    "price": 18000,
+    "image": "src/assets/img/menu/kentang-goreng.jpg"
+  }
+]

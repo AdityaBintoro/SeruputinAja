@@ -26,6 +26,17 @@ Aplikasi ini berjalan langsung di browser dengan penyimpanan lokal untuk mencata
 | JavaScript | Logika aplikasi, keranjang, dan perhitungan transaksi |
 | LocalStorage API | Penyimpanan dan sinkronisasi data pesanan secara lokal |
 
+## Menjalankan aplikasi
+
+Jalankan dua terminal dari folder proyek:
+
+```bash
+npm run server
+npm run dev
+```
+
+Express berjalan di `http://localhost:3001`, sedangkan frontend Vite meneruskan request `/api` ke Express.
+
 ## Konsep
 
 SeruputinAja mengusung konsep alur kerja terpadu dalam satu aplikasi web: pelanggan dapat memesan dengan nyaman dari katalog utama, sementara kasir memiliki panel operasional tersendiri yang fokus pada kecepatan pencatatan, pemantauan antrean, dan pencatatan riwayat transaksi.

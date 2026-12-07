@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import heroImg from '../assets/img/hero.jpg';
-import { MENU_ITEMS } from '../data/menuData';
+import menuItems from '../data/menuData.json';
 import { formatRupiah } from '../utils/formatCurrency';
+
+const categories = ['Semua', ...new Set(menuItems.map((item) => item.category).filter(Boolean))];
 
 function Main({ onAddItem }) {
   const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('Semua');
   const { hash } = useLocation();
 
   useEffect(() => {
@@ -15,12 +18,17 @@ function Main({ onAddItem }) {
   }, [hash]);
 
   const query = search.trim().toLocaleLowerCase('id-ID');
-  const filteredMenuItems = MENU_ITEMS.filter((item) =>
-    `${item.name} ${item.description}`.toLocaleLowerCase('id-ID').includes(query),
-  );
+  const filteredMenuItems = menuItems.filter((item) => {
+    const matchesCategory = category === 'Semua' || item.category === category;
+    const matchesSearch = `${item.name} ${item.description}`
+      .toLocaleLowerCase('id-ID')
+      .includes(query);
+
+    return matchesCategory && matchesSearch;
+  });
 
   const handleAdd = (item) => {
-    onAddItem(item);
+    onAddItem?.(item);
   };
 
   return (
@@ -77,7 +85,7 @@ function Main({ onAddItem }) {
                 Menu <span className="text-[#B98F5E]">Kami</span>
               </h2>
               <p className="mt-3 text-[#665547] font-light">
-                Semua minuman bisa dipesan panas atau dingin.
+                Minuman bisa dipesan panas atau dingin, lengkap dengan camilan pendamping.
               </p>
             </div>
             <label className="w-full sm:max-w-xs">
@@ -93,12 +101,32 @@ function Main({ onAddItem }) {
             </label>
           </div>
 
+          {/* Baris tab kategori */}
+          <div className="mt-6 flex flex-wrap gap-2">
+            {categories.map((cat) => {
+              const isActive = category === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition ${isActive
+                    ? 'bg-[#39291f] text-[#f6efe4]'
+                    : 'bg-[#f6efe4] text-[#39291f] border border-[#39291f]/15 hover:bg-[#f6efe4]/80'
+                    }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+
           {filteredMenuItems.length === 0 ? (
             <p className="mt-8 rounded-lg bg-[#f6efe4] px-4 py-8 text-center text-sm text-[#665547]">
-              Menu tidak ditemukan. Coba kata kunci lain.
+              Menu tidak ditemukan. Coba kata kunci atau kategori lain.
             </p>
           ) : (
-            <div className="mt-8 sm:mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+            <div className="mt-8 sm:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
               {filteredMenuItems.map((item) => (
                 <article
                   key={item.id}
@@ -110,7 +138,12 @@ function Main({ onAddItem }) {
                     className="w-28 h-28 sm:w-full sm:h-auto sm:aspect-[4/3] shrink-0 object-cover bg-[#d9c9b2]"
                   />
                   <div className="p-3 sm:p-5 flex flex-col flex-1 min-w-0">
-                    <h3 className="text-base sm:text-lg font-semibold text-[#39291f]">
+                    {item.category && (
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-[#B98F5E]">
+                        {item.category}
+                      </span>
+                    )}
+                    <h3 className="mt-0.5 text-base sm:text-lg font-semibold text-[#39291f]">
                       {item.name}
                     </h3>
                     <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-[#665547] font-light flex-1 line-clamp-2">

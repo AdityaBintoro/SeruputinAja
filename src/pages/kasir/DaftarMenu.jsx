@@ -1,14 +1,25 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { MENU_ITEMS } from '../../data/menuData'
+import MENU_ITEMS from '../../data/menuData.json'
 import { formatRupiah } from '../../utils/formatCurrency'
+
+const CATEGORIES = ['Semua', ...new Set(MENU_ITEMS.map((item) => item.category).filter(Boolean))]
 
 function DaftarMenu() {
   const [search, setSearch] = useState('')
+  const [category, setCategory] = useState('Semua')
+
   const query = search.trim().toLocaleLowerCase('id-ID')
-  const visibleItems = MENU_ITEMS.filter((item) =>
-    item.name.toLocaleLowerCase('id-ID').includes(query),
-  )
+  const visibleItems = MENU_ITEMS.filter((item) => {
+    const matchesCategory = category === 'Semua' || item.category === category
+    const matchesSearch =
+      !query ||
+      `${item.name ?? ''} ${item.description ?? ''}`
+        .toLocaleLowerCase('id-ID')
+        .includes(query)
+
+    return matchesCategory && matchesSearch
+  })
 
   return (
     <main className="flex-1 bg-[#f5efe6] px-4 py-8 text-[#39291f] md:px-8 md:py-12">
@@ -22,7 +33,7 @@ function DaftarMenu() {
             </p>
           </div>
           <Link
-            to="/kasir/buat-pesanan"
+            to="/meja-antrean-kasir/buat-pesanan"
             className="w-fit rounded-lg bg-[#39291f] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#574233]"
           >
             Buat Pesanan
@@ -35,16 +46,36 @@ function DaftarMenu() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari nama menu"
+            placeholder="Cari nama atau deskripsi menu"
             className="w-full rounded-lg border border-[#39291f]/15 bg-white px-4 py-3 text-sm outline-none transition focus:border-tan"
           />
         </label>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {CATEGORIES.map((cat) => {
+            const isActive = category === cat
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`rounded-lg px-4 py-2 text-xs font-medium transition sm:text-sm ${
+                  isActive
+                    ? 'bg-[#39291f] text-[#f6efe4]'
+                    : 'border border-[#39291f]/15 bg-white text-[#39291f] hover:bg-[#f6efe4]'
+                }`}
+              >
+                {cat}
+              </button>
+            )
+          })}
+        </div>
 
         {visibleItems.length === 0 ? (
           <section className="mt-5 rounded-xl border border-dashed border-[#39291f]/20 bg-white px-6 py-14 text-center">
             <p className="font-semibold">Menu tidak ditemukan</p>
             <p className="mt-2 text-sm text-[#665547]">
-              Coba gunakan kata kunci pencarian yang berbeda.
+              Coba gunakan kata kunci atau kategori yang berbeda.
             </p>
           </section>
         ) : (
@@ -60,7 +91,12 @@ function DaftarMenu() {
                   className="h-28 w-28 shrink-0 bg-[#d9c9b2] object-cover sm:h-auto sm:aspect-[4/3] sm:w-full"
                 />
                 <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-5">
-                  <h2 className="text-base font-semibold text-[#39291f] sm:text-lg">
+                  {item.category && (
+                    <span className="text-[11px] font-medium uppercase tracking-wide text-[#B98F5E]">
+                      {item.category}
+                    </span>
+                  )}
+                  <h2 className="mt-0.5 text-base font-semibold text-[#39291f] sm:text-lg">
                     {item.name}
                   </h2>
                   <p className="mt-0.5 flex-1 text-xs font-light text-[#665547] line-clamp-2 sm:mt-1 sm:text-sm">
@@ -71,7 +107,7 @@ function DaftarMenu() {
                       {formatRupiah(item.price)}
                     </span>
                     <Link
-                      to="/kasir/buat-pesanan"
+                      to="/meja-antrean-kasir/buat-pesanan"
                       state={{ preselectItemId: item.id }}
                       className="rounded-md bg-[#B98F5E] px-3.5 py-2 text-xs font-medium text-white transition hover:brightness-110 sm:px-4 sm:text-sm"
                     >

@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router'
 import CheckoutForm from './CheckoutForm'
 import OrderSummarySidebar from './OrderSummarySidebar'
 import PaymentGatewayModal from './PaymentGatewayModal'
-import OrderSuccessView from './OrderSuccessView'
-import { saveOrderToStorage } from '../../utils/orderStorage'
+import OrderSuccessView from './OrderStatusView'
+
+const ORDERS_API_URL = 'http://localhost:3001/api/orders'
 
 function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
   const navigate = useNavigate()
@@ -12,14 +13,36 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
   const [fulfillment, setFulfillment] = useState('dine-in')
   const [notes, setNotes] = useState('')
   const [payment, setPayment] = useState('gateway')
+  const [cashConfirmed, setCashConfirmed] = useState(false)
 
   const [pendingOrder, setPendingOrder] = useState(null)
   const [completedOrder, setCompletedOrder] = useState(null)
   const [storageError, setStorageError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const createOrderInApi = async (orderPayload) => {
+    const response = await fetch(ORDERS_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(orderPayload),
+    })
+
+    const result = await response.json()
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Pesanan gagal dikirim ke server.')
+    }
+
+    return result.data
+  }
+
+  const handleSubmit = async (event) => {
     event.preventDefault()
     setStorageError('')
+
+    if (payment === 'cash' && !cashConfirmed) {
+      setStorageError('Centang konfirmasi pembayaran di kasir terlebih dahulu.')
+      return
+    }
 
     const baseOrder = {
       id: `ORD-${Date.now().toString().slice(-4)}`,
@@ -27,7 +50,7 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
       customerName: customerName.trim(),
       fulfillment,
       notes: notes.trim(),
-      paymentMethod: payment === 'gateway' ? 'Payment Gateway' : 'Tunai di Kasir',
+      paymentMethod: payment === 'gateway' ? 'Payment Gateway' : 'Bayar di Kasir',
       items: cartItems,
       total: cartTotal,
       createdAt: new Date().toLocaleTimeString('id-ID', {
@@ -50,17 +73,21 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
       paymentStatus: 'Belum Bayar (Kasir)',
       status: 'Menunggu',
     }
+
     try {
-      saveOrderToStorage(cashOrder)
-    } catch {
-      setStorageError('Pesanan gagal disimpan. Periksa penyimpanan browser lalu coba lagi.')
-      return
+      setIsSubmitting(true)
+      const savedOrder = await createOrderInApi(cashOrder)
+      onClearCart() 
+      setCashConfirmed(false)
+      setCompletedOrder(savedOrder)
+    } catch (err) {
+      setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
+    } finally {
+      setIsSubmitting(false)
     }
-    onClearCart()
-    setCompletedOrder(cashOrder)
   }
 
-  const handlePaymentSuccess = () => {
+  const handlePaymentSuccess = async () => {
     if (!pendingOrder) return
 
     const paidOrder = {
@@ -68,15 +95,18 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
       paymentStatus: 'Lunas',
       status: 'Menunggu',
     }
+
     try {
-      saveOrderToStorage(paidOrder)
-    } catch {
-      setStorageError('Pesanan gagal disimpan. Periksa penyimpanan browser lalu coba lagi.')
-      return
+      setIsSubmitting(true)
+      const savedOrder = await createOrderInApi(paidOrder)
+      onClearCart()
+      setPendingOrder(null)
+      setCompletedOrder(savedOrder)
+    } catch (err) {
+      setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
+    } finally {
+      setIsSubmitting(false)
     }
-    onClearCart()
-    setPendingOrder(null)
-    setCompletedOrder(paidOrder)
   }
 
   if (pendingOrder) {
@@ -145,6 +175,8 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
             onNotesChange={setNotes}
             payment={payment}
             onPaymentChange={setPayment}
+            cashConfirmed={cashConfirmed}
+            onCashConfirmedChange={setCashConfirmed}
           />
 
           <OrderSummarySidebar
@@ -152,6 +184,7 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
             cartTotal={cartTotal}
             fulfillment={fulfillment}
             payment={payment}
+            disabled={isSubmitting}
           />
         </form>
       </div>

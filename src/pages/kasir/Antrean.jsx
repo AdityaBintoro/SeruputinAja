@@ -1,44 +1,53 @@
 import { useEffect, useMemo, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
-import {
-  getOrdersFromStorage,
-  markOrderAsPaid,
-  ORDERS_UPDATED_EVENT,
-  updateOrderStatus,
-} from '../../utils/orderStorage'
+
+const API_BASE = 'http://localhost:3001/api/orders'
 
 const nextStatus = {
-  Menunggu: 'Diproses',
-  Diproses: 'Siap Diambil',
+  Menunggu: 'Sedang Diramu',
+  'Sedang Diramu': 'Siap Diambil',
   'Siap Diambil': 'Selesai',
 }
 
 function getOrderAction(order) {
   if (order.paymentStatus !== 'Lunas') {
-    return { label: 'Konfirmasi pembayaran', next: 'paid' }
+    return { label: 'Konfirmasi Bayar', next: 'paid' }
   }
 
   const status = order.status || 'Menunggu'
   return nextStatus[status]
-    ? { label: `Pindahkan ke ${nextStatus[status]}`, next: nextStatus[status] }
+    ? { label: `Lanjut: ${nextStatus[status]}`, next: nextStatus[status] }
     : null
 }
 
 function Antrean() {
-  const [orders, setOrders] = useState(() => getOrdersFromStorage())
+  const [orders, setOrders] = useState([])
   const [filter, setFilter] = useState('Aktif')
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  const loadOrders = async () => {
+    try {
+      const response = await fetch(API_BASE, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      const result = await response.json()
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Gagal memuat antrean.')
+      }
+      setOrders(Array.isArray(result.data) ? result.data : [])
+      setError('')
+    } catch {
+      setError('Tidak bisa terhubung ke server antrean Express.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-    const syncOrders = () => setOrders(getOrdersFromStorage())
-
-    window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders)
-    window.addEventListener('storage', syncOrders)
-    return () => {
-      window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrders)
-      window.removeEventListener('storage', syncOrders)
-    }
+    loadOrders()
   }, [])
 
   const visibleOrders = useMemo(() => {
@@ -48,105 +57,135 @@ function Antrean() {
       const matchesFilter = filter === 'Selesai' ? isComplete : !isComplete
       const matchesSearch =
         !query ||
-        [order.id, order.customerName, order.invoiceId]
+        [order.queueNumber, order.id, order.customerName]
           .filter(Boolean)
-          .some((value) => value.toLocaleLowerCase('id-ID').includes(query))
+          .some((val) => String(val).toLocaleLowerCase('id-ID').includes(query))
 
       return matchesFilter && matchesSearch
     })
   }, [filter, orders, search])
 
-  const activeOrders = orders.filter((order) => order.status !== 'Selesai')
-  const unpaidOrders = orders.filter((order) => order.paymentStatus !== 'Lunas')
+  const activeCount = orders.filter((o) => o.status !== 'Selesai').length
+  const brewingCount = orders.filter((o) => o.status === 'Sedang Diramu').length
+  const unpaidCount = orders.filter((o) => o.paymentStatus !== 'Lunas').length
 
-  const handleAction = (order) => {
+  const handleAction = async (order) => {
     const action = getOrderAction(order)
     if (!action) return
 
     try {
-      if (action.next === 'paid') {
-        markOrderAsPaid(order.id)
-      } else {
-        updateOrderStatus(order.id, action.next)
+      const url =
+        action.next === 'paid'
+          ? `${API_BASE}/${order.id}/pay`
+          : `${API_BASE}/${order.id}/status`
+
+      const response = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      const result = await response.json()
+
+      if (!response.ok || !result.success) {
+        setError(result.message || 'Gagal memperbarui status pesanan.')
+        return
       }
+
+      setOrders((prev) =>
+        prev.map((item) => (item.id === order.id ? result.data : item))
+      )
       setError('')
     } catch {
-      setError('Perubahan pesanan gagal disimpan. Silakan coba lagi.')
+      setError('Gagal memperbarui status ke server Express.')
     }
   }
 
   return (
     <main className="flex-1 bg-[#f5efe6] px-4 py-8 text-[#39291f] md:px-8 md:py-12">
       <div className="mx-auto max-w-6xl">
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className="text-sm font-semibold text-tan">Operasional</p>
-            <h1 className="mt-1 text-3xl font-bold md:text-4xl">Antrean Pesanan</h1>
-            <p className="mt-2 text-sm text-[#665547]">
-              Pesanan dari halaman utama akan tampil di sini secara otomatis.
+            <p className="text-xs font-semibold uppercase tracking-wider text-tan">
+              Bar &amp; Kasir · SeruputinAja
+            </p>
+            <h1 className="mt-1 text-3xl font-bold md:text-4xl">Papan Antrean</h1>
+            <p className="mt-1.5 text-sm text-[#665547]">
+              Pantau pesanan masuk, status racikan, dan konfirmasi pembayaran pelanggan.
             </p>
           </div>
           <label className="w-full sm:max-w-xs">
-            <span className="sr-only">Cari pesanan</span>
+            <span className="sr-only">Cari antrean atau nama</span>
             <input
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari nama atau nomor antrean"
-              className="w-full rounded-lg border border-[#39291f]/15 bg-white px-4 py-3 text-sm outline-none transition focus:border-tan"
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari #01 atau nama pelanggan"
+              className="w-full rounded-xl border border-[#39291f]/15 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-tan"
             />
           </label>
         </div>
 
-        <section className="mt-7 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-[#39291f]/10 bg-white p-5 shadow-sm">
-            <p className="text-sm text-[#665547]">Pesanan aktif</p>
-            <p className="mt-2 text-3xl font-bold">{activeOrders.length}</p>
+        <section className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-[#39291f]/10 bg-white p-4 shadow-xs">
+            <p className="text-xs font-medium text-[#665547]">Antrean Aktif</p>
+            <p className="mt-1 text-2xl font-bold">{activeCount}</p>
           </div>
-          <div className="rounded-xl border border-[#39291f]/10 bg-white p-5 shadow-sm">
-            <p className="text-sm text-[#665547]">Menunggu pembayaran</p>
-            <p className="mt-2 text-3xl font-bold">{unpaidOrders.length}</p>
+          <div className="rounded-2xl border border-[#39291f]/10 bg-white p-4 shadow-xs">
+            <p className="text-xs font-medium text-[#665547]">Sedang Diramu</p>
+            <p className="mt-1 text-2xl font-bold text-tan">{brewingCount}</p>
+          </div>
+          <div className="rounded-2xl border border-[#39291f]/10 bg-white p-4 shadow-xs">
+            <p className="text-xs font-medium text-[#665547]">Belum Lunas</p>
+            <p className="mt-1 text-2xl font-bold text-amber-800">{unpaidCount}</p>
           </div>
         </section>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex rounded-lg border border-[#39291f]/10 bg-white p-1">
-            {['Aktif', 'Selesai'].map((value) => (
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex rounded-xl border border-[#39291f]/10 bg-white p-1">
+            {['Aktif', 'Selesai'].map((tab) => (
               <button
-                key={value}
+                key={tab}
                 type="button"
-                onClick={() => setFilter(value)}
-                className={`rounded-md px-4 py-2 text-sm font-semibold transition ${filter === value
-                  ? 'bg-[#39291f] text-white'
-                  : 'text-[#665547] hover:bg-[#f5efe6]'
-                  }`}
+                onClick={() => setFilter(tab)}
+                className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                  filter === tab
+                    ? 'bg-[#39291f] text-white'
+                    : 'text-[#665547] hover:bg-[#f5efe6]'
+                }`}
               >
-                {value}
+                {tab}
               </button>
             ))}
           </div>
-          <p className="text-xs text-[#665547]">
-            {visibleOrders.length} pesanan ditampilkan
-          </p>
+          <button
+            type="button"
+            onClick={loadOrders}
+            className="rounded-xl border border-[#39291f]/15 bg-white px-3.5 py-2 text-xs font-semibold text-[#39291f] transition hover:bg-[#efe6d8]"
+          >
+            Muat Ulang Antrean
+          </button>
         </div>
 
         {error && (
-          <p role="alert" className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
             {error}
           </p>
         )}
 
-        {visibleOrders.length === 0 ? (
-          <section className="mt-4 rounded-xl border border-dashed border-[#39291f]/20 bg-white px-6 py-16 text-center">
-            <p className="text-lg font-semibold">
-              {search ? 'Pesanan tidak ditemukan' : `Belum ada pesanan ${filter.toLowerCase()}`}
+        {loading ? (
+          <section className="mt-4 rounded-2xl border border-[#39291f]/10 bg-white px-6 py-12 text-center text-sm text-[#665547]">
+            Memuat antrean pesanan...
+          </section>
+        ) : visibleOrders.length === 0 ? (
+          <section className="mt-4 rounded-2xl border border-dashed border-[#39291f]/20 bg-white px-6 py-14 text-center">
+            <p className="text-base font-bold">
+              {search ? 'Antrean tidak ditemukan' : `Tidak ada pesanan ${filter.toLowerCase()}`}
             </p>
-            <p className="mt-2 text-sm text-[#665547]">
-              Pesanan baru yang dibuat di halaman utama akan muncul di daftar ini.
+            <p className="mt-1 text-xs text-[#665547]">
+              Pesanan baru akan muncul setelah pelanggan melakukan checkout.
             </p>
           </section>
         ) : (
-          <section className="mt-4 space-y-4">
+          <section className="mt-4 grid gap-4 md:grid-cols-2">
             {visibleOrders.map((order) => {
               const status = order.status || 'Menunggu'
               const action = getOrderAction(order)
@@ -155,79 +194,82 @@ function Antrean() {
               return (
                 <article
                   key={order.id}
-                  className="rounded-xl border border-[#39291f]/10 bg-white p-5 shadow-sm md:p-6"
+                  className="flex flex-col justify-between rounded-2xl border border-[#39291f]/10 bg-white p-5 shadow-xs"
                 >
-                  <div className="flex flex-col justify-between gap-4 border-b border-[#39291f]/10 pb-4 sm:flex-row sm:items-start">
-                    <div>
-                      <p className="font-mono text-xs font-bold tracking-wide text-tan">
-                        {order.id}
-                      </p>
-                      <h2 className="mt-1 text-lg font-bold">
-                        {order.customerName || 'Pelanggan'}
-                      </h2>
-                      <p className="mt-1 text-xs text-[#665547]">
-                        {order.createdAt || 'Waktu tidak tersedia'} ·{' '}
-                        {order.fulfillment === 'dine-in' ? 'Dine In' : 'Take Away'}
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${isPaid
-                          ? 'bg-[#e6efdf] text-[#456239]'
-                          : 'bg-amber-100 text-amber-800'
+                  <div>
+                    <div className="flex items-start justify-between gap-3 border-b border-[#39291f]/10 pb-3.5">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-11 min-w-12 items-center justify-center rounded-xl bg-[#39291f] px-2.5 font-mono text-base font-bold text-[#f5efe6]">
+                          {order.queueNumber || order.id}
+                        </span>
+                        <div>
+                          <h2 className="text-base font-bold leading-tight">
+                            {order.customerName || 'Pelanggan'}
+                          </h2>
+                          <p className="mt-0.5 text-xs text-[#665547]">
+                            {order.fulfillment === 'dine-in' ? 'Dine In' : 'Take Away'}
+                            {order.createdAt ? ` · ${order.createdAt}` : ''}
+                            {order.paymentMethod ? ` · ${order.paymentMethod}` : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col items-end gap-1.5">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            isPaid
+                              ? 'bg-[#e6efdf] text-[#456239]'
+                              : 'bg-amber-100 text-amber-800'
                           }`}
-                      >
-                        {order.paymentStatus || 'Belum bayar'}
-                      </span>
-                      <span className="rounded-full bg-[#f5efe6] px-3 py-1 text-xs font-semibold text-[#665547]">
-                        {status}
-                      </span>
+                        >
+                          {order.paymentStatus || 'Belum bayar'}
+                        </span>
+                        <span className="rounded-full bg-[#f5efe6] px-2.5 py-0.5 text-[11px] font-semibold text-[#39291f]">
+                          {status}
+                        </span>
+                      </div>
                     </div>
+
+                    <ul className="mt-3.5 space-y-2">
+                      {(order.items || []).map((item, idx) => (
+                        <li
+                          key={`${order.id}-${item.id || item.name}-${idx}`}
+                          className="flex items-baseline justify-between gap-3 text-sm"
+                        >
+                          <span>
+                            <strong className="font-semibold">{item.quantity}x</strong> {item.name}
+                          </span>
+                          <span className="shrink-0 text-xs font-medium text-[#665547]">
+                            {formatRupiah((item.price || 0) * (item.quantity || 0))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {order.notes && (
+                      <p className="mt-3 rounded-lg bg-[#f5efe6] px-3 py-2 text-xs text-[#39291f]">
+                        <span className="font-semibold">Catatan:</span> {order.notes}
+                      </p>
+                    )}
                   </div>
 
-                  <div className="grid gap-5 pt-4 md:grid-cols-[minmax(0,1fr)_220px]">
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-[#39291f]/10 pt-3.5">
                     <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-[#665547]">
-                        Detail pesanan
-                      </h3>
-                      <ul className="mt-3 space-y-2">
-                        {(order.items || []).map((item, index) => (
-                          <li
-                            key={`${order.id}-${item.id || item.name}-${index}`}
-                            className="flex justify-between gap-4 text-sm"
-                          >
-                            <span>
-                              {item.quantity} × {item.name}
-                            </span>
-                            <span className="shrink-0 font-medium">
-                              {formatRupiah((item.price || 0) * (item.quantity || 0))}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {order.notes && (
-                        <p className="mt-3 rounded-md bg-[#f5efe6] px-3 py-2 text-xs text-[#665547]">
-                          Catatan: {order.notes}
-                        </p>
-                      )}
+                      <p className="text-[11px] text-[#665547]">Total Pesanan</p>
+                      <p className="text-base font-bold text-tan">
+                        {formatRupiah(order.total || 0)}
+                      </p>
                     </div>
-                    <div className="flex flex-col justify-between gap-4 border-t border-[#39291f]/10 pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-                      <div>
-                        <p className="text-xs text-[#665547]">Total</p>
-                        <p className="mt-1 text-lg font-bold text-tan">
-                          {formatRupiah(order.total || 0)}
-                        </p>
-                      </div>
-                      {action && (
-                        <button
-                          type="button"
-                          onClick={() => handleAction(order)}
-                          className="rounded-lg bg-[#39291f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#574233]"
-                        >
-                          {action.label}
-                        </button>
-                      )}
-                    </div>
+
+                    {action && (
+                      <button
+                        type="button"
+                        onClick={() => handleAction(order)}
+                        className="rounded-xl bg-[#39291f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#574233]"
+                      >
+                        {action.label}
+                      </button>
+                    )}
                   </div>
                 </article>
               )

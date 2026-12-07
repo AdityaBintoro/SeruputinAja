@@ -1,22 +1,22 @@
 import { Link, useLocation, useNavigate } from 'react-router'
 
 const cashierNavigation = [
-  { label: 'Antrean Pesanan', path: '/kasir' },
-  { label: 'Buat Pesanan', path: '/kasir/buat-pesanan' },
-  { label: 'Daftar Menu', path: '/kasir/menu' },
-  { label: 'Riwayat Pesanan', path: '/kasir/riwayat' },
+  { label: 'Antrean Pesanan', path: '/meja-antrean-kasir' },
+  { label: 'Buat Pesanan', path: '/meja-antrean-kasir/buat-pesanan' },
+  { label: 'Daftar Menu', path: '/meja-antrean-kasir/menu' },
+  { label: 'Riwayat Pesanan', path: '/meja-antrean-kasir/riwayat' },
 ]
 
 function KasirHeader() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const normalizedPath = pathname.replace(/^\/kasirpage(?=\/|$)/, '/kasir')
+  const normalizedPath = pathname
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#39291f]/12 bg-[#f6efe4]/95 px-4 py-3.5 text-[#39291f] backdrop-blur-xs md:px-8">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
-          to="/kasir"
+          to="/meja-antrean-kasir"
           className="text-lg font-bold tracking-tight text-[#39291f]"
         >
           SeruputinAja
@@ -29,7 +29,7 @@ function KasirHeader() {
         >
           {cashierNavigation.map(({ label, path }) => {
             const isActive =
-              path === '/kasir'
+              path === '/meja-antrean-kasir'
                 ? normalizedPath === path
                 : normalizedPath.startsWith(path)
 
@@ -50,7 +50,10 @@ function KasirHeader() {
           })}
           <button
             type="button"
-            onClick={() => navigate('/login', { replace: true })}
+            onClick={() => {
+              localStorage.removeItem('staff_token')
+              navigate('/login-staff-seruputin', { replace: true })
+            }}
             className="rounded-lg px-3 py-2 text-xs font-semibold text-[#665547] transition-colors hover:bg-[#e9dfd1]/60 hover:text-[#39291f]"
           >
             Keluar Kasir

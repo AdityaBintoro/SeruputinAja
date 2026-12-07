@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { MENU_ITEMS } from '../../data/menuData'
+import MENU_ITEMS  from '../../data/menuData.json'
 import { formatRupiah } from '../../utils/formatCurrency'
 import { saveOrderToStorage } from '../../utils/orderStorage'
+const categories = ['Semua', ...new Set(MENU_ITEMS.map((item) => item.category).filter(Boolean))]
 
 function BuatPesanan() {
   const navigate = useNavigate()
@@ -16,9 +17,18 @@ function BuatPesanan() {
   const [menuSearch, setMenuSearch] = useState('')
   const [error, setError] = useState('')
 
-  const filteredMenus = MENU_ITEMS.filter((item) =>
-    item.name.toLowerCase().includes(menuSearch.trim().toLowerCase()),
-  )
+ const [category, setCategory] = useState('Semua')
+  const query = menuSearch.trim().toLocaleLowerCase('id-ID')
+  const filteredMenus = MENU_ITEMS.filter((item) => {
+    const matchesCategory = category === 'Semua' || item.category === category
+    const matchesSearch =
+      !query ||
+      `${item.name ?? ''} ${item.description ?? ''}`
+        .toLocaleLowerCase('id-ID')
+        .includes(query)
+
+    return matchesCategory && matchesSearch
+  })
 
   const selectedItems = MENU_ITEMS.filter((item) => quantities[item.id] > 0).map(
     (item) => ({ ...item, quantity: quantities[item.id] }),
@@ -78,9 +88,9 @@ function BuatPesanan() {
       total,
       ...(paymentMethod === 'Tunai di Kasir' &&
         isPaid && {
-          cashTendered: cashAmount,
-          changeDue: cashAmount - total,
-        }),
+        cashTendered: cashAmount,
+        changeDue: cashAmount - total,
+      }),
       createdAt: now.toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
@@ -91,7 +101,7 @@ function BuatPesanan() {
 
     try {
       saveOrderToStorage(order)
-      navigate('/kasir', { state: { createdOrderId: order.id } })
+      navigate('/meja-antrean-kasir', { state: { createdOrderId: order.id } })
     } catch {
       setError('Pesanan gagal disimpan. Periksa penyimpanan browser lalu coba lagi.')
     }
@@ -150,7 +160,6 @@ function BuatPesanan() {
                 </label>
               </div>
             </section>
-
             <section className="rounded-xl border border-[#39291f]/10 bg-white p-5 shadow-sm md:p-6">
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div className="flex items-center gap-3">
@@ -171,6 +180,26 @@ function BuatPesanan() {
                 />
               </div>
 
+              {/* Filter kategori ringkas untuk kasir */}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {categories.map((cat) => {
+                  const isActive = category === cat
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategory(cat)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${isActive
+                        ? 'bg-[#39291f] text-[#f6efe4]'
+                        : 'border border-[#39291f]/15 bg-[#fdfbf8] text-[#39291f] hover:bg-[#f5efe6]'
+                        }`}
+                    >
+                      {cat}
+                    </button>
+                  )
+                })}
+              </div>
+
               {filteredMenus.length === 0 ? (
                 <p className="mt-5 rounded-lg bg-[#f5efe6] px-4 py-6 text-center text-sm text-[#665547]">
                   Menu tidak ditemukan.
@@ -188,12 +217,17 @@ function BuatPesanan() {
                         <div className="flex min-w-0 items-center gap-3">
                           <img
                             src={item.image}
-                            alt=""
-                            className="h-14 w-14 rounded-lg object-cover"
+                            alt={item.name}
+                            className="h-14 w-14 shrink-0 rounded-lg bg-[#d9c9b2] object-cover"
                           />
                           <div className="min-w-0">
+                            {item.category && (
+                              <span className="text-[10px] font-medium uppercase tracking-wide text-[#B98F5E]">
+                                {item.category}
+                              </span>
+                            )}
                             <p className="truncate text-sm font-semibold">{item.name}</p>
-                            <p className="mt-1 text-xs text-[#665547]">
+                            <p className="mt-0.5 text-xs text-[#665547]">
                               {formatRupiah(item.price)}
                             </p>
                           </div>
