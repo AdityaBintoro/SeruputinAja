@@ -1,19 +1,36 @@
 import { useEffect, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
-import { getOrdersFromStorage, ORDERS_UPDATED_EVENT } from '../../utils/orderStorage'
 
 function Riwayat() {
-  const [orders, setOrders] = useState(() => getOrdersFromStorage())
+  const [orders, setOrders] = useState([])
   const [search, setSearch] = useState('')
+  const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    const syncOrders = () => setOrders(getOrdersFromStorage())
+    let active = true
 
-    window.addEventListener(ORDERS_UPDATED_EVENT, syncOrders)
-    window.addEventListener('storage', syncOrders)
+    const fetchOrders = async () => {
+      try {
+        const res = await fetch('/api/orders', {
+          credentials: 'include',
+        })
+        const result = await res.json()
+        const list = Array.isArray(result) ? result : result?.data || []
+        if (active) {
+          setOrders(list)
+        }
+      } catch (error) {
+        console.error('Gagal memuat riwayat pesanan:', error)
+      } finally {
+        if (active) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    fetchOrders()
     return () => {
-      window.removeEventListener(ORDERS_UPDATED_EVENT, syncOrders)
-      window.removeEventListener('storage', syncOrders)
+      active = false
     }
   }, [])
 

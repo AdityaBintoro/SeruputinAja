@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import MENU_ITEMS  from '../../data/menuData.json'
+import MENU_ITEMS from '../../data/menuData.json'
 import { formatRupiah } from '../../utils/formatCurrency'
 import { saveOrderToStorage } from '../../utils/orderStorage'
 const categories = ['Semua', ...new Set(MENU_ITEMS.map((item) => item.category).filter(Boolean))]
@@ -17,7 +17,7 @@ function BuatPesanan() {
   const [menuSearch, setMenuSearch] = useState('')
   const [error, setError] = useState('')
 
- const [category, setCategory] = useState('Semua')
+  const [category, setCategory] = useState('Semua')
   const query = menuSearch.trim().toLocaleLowerCase('id-ID')
   const filteredMenus = MENU_ITEMS.filter((item) => {
     const matchesCategory = category === 'Semua' || item.category === category
@@ -50,10 +50,9 @@ function BuatPesanan() {
 
   const handlePaymentMethodChange = (value) => {
     setPaymentMethod(value)
-    setIsPaid(false)
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
 
@@ -100,11 +99,39 @@ function BuatPesanan() {
     }
 
     try {
-      saveOrderToStorage(order)
-      navigate('/meja-antrean-kasir', { state: { createdOrderId: order.id } })
+      const response = await fetch('http://localhost:3001/api/orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(order),
+      })
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
+      }
+
+      const savedOrder = await response.json()
+      const finalOrder = savedOrder?.data ?? savedOrder?.order ?? order
+
+      saveOrderToStorage(finalOrder)
+      navigate('/meja-antrean-kasir', { state: { createdOrderId: finalOrder.id } })
     } catch {
-      setError('Pesanan gagal disimpan. Periksa penyimpanan browser lalu coba lagi.')
+      try {
+        saveOrderToStorage(order)
+        navigate('/meja-antrean-kasir', { state: { createdOrderId: order.id } })
+      } catch {
+        setError('Pesanan gagal disimpan. Periksa koneksi backend dan penyimpanan browser.')
+      }
     }
+  }
+
+  const resolveImageSrc = (src) => {
+    if (!src) return ''
+    if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/')) {
+      return src
+    }
+    return `/${src.replace(/^\.?\//, '')}`
   }
 
   return (
@@ -208,6 +235,7 @@ function BuatPesanan() {
                 <div className="mt-4 max-h-[460px] divide-y divide-[#39291f]/10 overflow-y-auto pr-1">
                   {filteredMenus.map((item) => {
                     const quantity = quantities[item.id] || 0
+                    const imageSrc = resolveImageSrc(item.image)
 
                     return (
                       <div
@@ -216,8 +244,12 @@ function BuatPesanan() {
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <img
-                            src={item.image}
+                            src={imageSrc}
                             alt={item.name}
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.display = 'none'
+                            }}
                             className="h-14 w-14 shrink-0 rounded-lg bg-[#d9c9b2] object-cover"
                           />
                           <div className="min-w-0">

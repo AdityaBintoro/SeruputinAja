@@ -5,6 +5,14 @@ import { formatRupiah } from '../../utils/formatCurrency'
 
 const CATEGORIES = ['Semua', ...new Set(MENU_ITEMS.map((item) => item.category).filter(Boolean))]
 
+const resolveImageSrc = (src) => {
+  if (!src) return ''
+  if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/')) {
+    return src
+  }
+  return `/${src.replace(/^\.?\//, '')}`
+}
+
 function DaftarMenu() {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Semua')
@@ -59,11 +67,10 @@ function DaftarMenu() {
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`rounded-lg px-4 py-2 text-xs font-medium transition sm:text-sm ${
-                  isActive
+                className={`rounded-lg px-4 py-2 text-xs font-medium transition sm:text-sm ${isActive
                     ? 'bg-[#39291f] text-[#f6efe4]'
                     : 'border border-[#39291f]/15 bg-white text-[#39291f] hover:bg-[#f6efe4]'
-                }`}
+                  }`}
               >
                 {cat}
               </button>
@@ -80,43 +87,51 @@ function DaftarMenu() {
           </section>
         ) : (
           <section className="mt-5 grid grid-cols-1 gap-3 sm:mt-8 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
-            {visibleItems.map((item) => (
-              <article
-                key={item.id}
-                className="flex flex-row overflow-hidden rounded-lg border border-[#39291f]/10 bg-[#f6efe4] shadow-sm sm:flex-col"
-              >
-                <img
-                  src={item.image}
-                  alt={item.name}
-                  className="h-28 w-28 shrink-0 bg-[#d9c9b2] object-cover sm:h-auto sm:aspect-[4/3] sm:w-full"
-                />
-                <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-5">
-                  {item.category && (
-                    <span className="text-[11px] font-medium uppercase tracking-wide text-[#B98F5E]">
-                      {item.category}
-                    </span>
-                  )}
-                  <h2 className="mt-0.5 text-base font-semibold text-[#39291f] sm:text-lg">
-                    {item.name}
-                  </h2>
-                  <p className="mt-0.5 flex-1 text-xs font-light text-[#665547] line-clamp-2 sm:mt-1 sm:text-sm">
-                    {item.description}
-                  </p>
-                  <div className="mt-2 flex items-center justify-between gap-2 sm:mt-5">
-                    <span className="text-sm font-semibold text-[#B98F5E] sm:text-base">
-                      {formatRupiah(item.price)}
-                    </span>
-                    <Link
-                      to="/meja-antrean-kasir/buat-pesanan"
-                      state={{ preselectItemId: item.id }}
-                      className="rounded-md bg-[#B98F5E] px-3.5 py-2 text-xs font-medium text-white transition hover:brightness-110 sm:px-4 sm:text-sm"
-                    >
-                      Pesan
-                    </Link>
+            {visibleItems.map((item) => {
+              const imageSrc = resolveImageSrc(item.image)
+
+              return (
+                <article
+                  key={item.id}
+                  className="flex flex-row overflow-hidden rounded-lg border border-[#39291f]/10 bg-[#f6efe4] shadow-sm sm:flex-col"
+                >
+                  <img
+                    src={imageSrc}
+                    alt={item.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none'
+                    }}
+                    className="h-28 w-28 shrink-0 bg-[#d9c9b2] object-cover sm:h-auto sm:aspect-[4/3] sm:w-full"
+                  />
+                  <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-5">
+                    {item.category && (
+                      <span className="text-[11px] font-medium uppercase tracking-wide text-[#B98F5E]">
+                        {item.category}
+                      </span>
+                    )}
+                    <h2 className="mt-0.5 text-base font-semibold text-[#39291f] sm:text-lg">
+                      {item.name}
+                    </h2>
+                    <p className="mt-0.5 flex-1 text-xs font-light text-[#665547] line-clamp-2 sm:mt-1 sm:text-sm">
+                      {item.description}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between gap-2 sm:mt-5">
+                      <span className="text-sm font-semibold text-[#B98F5E] sm:text-base">
+                        {formatRupiah(item.price)}
+                      </span>
+                      <Link
+                        to="/meja-antrean-kasir/buat-pesanan"
+                        state={{ preselectItemId: item.id }}
+                        className="rounded-md bg-[#B98F5E] px-3.5 py-2 text-xs font-medium text-white transition hover:brightness-110 sm:px-4 sm:text-sm"
+                      >
+                        Pesan
+                      </Link>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              )
+            })}
           </section>
         )}
       </div>

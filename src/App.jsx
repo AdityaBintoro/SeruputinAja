@@ -22,7 +22,7 @@ function AppLayout({
   handleClearCart,
 }) {
   const { pathname } = useLocation()
-const isCashierPage =
+  const isCashierPage =
   pathname === '/meja-antrean-kasir' ||
   pathname.startsWith('/meja-antrean-kasir/')
   const isLoginPage = pathname === '/login-staff-seruputin'

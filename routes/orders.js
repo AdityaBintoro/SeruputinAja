@@ -22,6 +22,7 @@ router.post('/api/orders', (req, res) => {
     fulfillment = 'dine-in',
     notes = '',
     paymentMethod = 'Tunai',
+    paymentStatus,
   } = req.body
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -40,6 +41,13 @@ router.post('/api/orders', (req, res) => {
   const isCashAtCounter =
     normalizedPayment.includes('kasir') || normalizedPayment.includes('tunai')
 
+  const resolvedPaymentStatus =
+    typeof paymentStatus === 'string' && paymentStatus.trim() !== ''
+      ? paymentStatus.trim()
+      : isCashAtCounter
+        ? 'Belum Bayar (Kasir)'
+        : 'Lunas'
+
   const queueNumber = `#${String(queueCounter++).padStart(2, '0')}`
 
   const newOrder = {
@@ -50,7 +58,7 @@ router.post('/api/orders', (req, res) => {
     fulfillment,
     notes: notes.trim(),
     paymentMethod,
-    paymentStatus: isCashAtCounter ? 'Belum Bayar (Kasir)' : 'Lunas',
+    paymentStatus: resolvedPaymentStatus,
     status: 'Menunggu',
     total,
     createdAt: new Date().toLocaleTimeString('id-ID', {
