@@ -1,15 +1,27 @@
-import { useEffect, useState } from 'react';
+ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router';
 import heroImg from '../assets/img/hero.jpg';
-import menuItems from '../data/menuData.json';
 import { formatRupiah } from '../utils/formatCurrency';
 
-const categories = ['Semua', ...new Set(menuItems.map((item) => item.category).filter(Boolean))];
+function resolveMenuImage(image) {
+  if (!image || typeof image !== 'string' || !image.trim()) {
+    return heroImg;
+  }
+  const trimmed = image.trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return `/${trimmed.replace(/^\/+/, '')}`;
+}
 
 function Main({ onAddItem }) {
   const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('Semua');
   const { hash } = useLocation();
+  const [menuItems, setMenuItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [category, setCategory] = useState('Semua');
+  const categories = ['Semua', 'Kopi', 'Non-Kopi', 'Camilan'];
 
   useEffect(() => {
     if (hash === '#menu') {
@@ -17,10 +29,42 @@ function Main({ onAddItem }) {
     }
   }, [hash]);
 
+  useEffect(() => {
+    let active = true;
+
+    async function fetchMenu() {
+      try {
+        setLoading(true);
+        setError('');
+        const res = await fetch('/api/menu');
+        if (!res.ok) {
+          throw new Error('Gagal memuat menu dari database');
+        }
+        const data = await res.json();
+        if (active) {
+          setMenuItems(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || 'Terjadi kesalahan saat mengambil menu');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchMenu();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const query = search.trim().toLocaleLowerCase('id-ID');
   const filteredMenuItems = menuItems.filter((item) => {
     const matchesCategory = category === 'Semua' || item.category === category;
-    const matchesSearch = `${item.name} ${item.description}`
+    const matchesSearch = `${item.name} ${item.description ?? ''}`
       .toLocaleLowerCase('id-ID')
       .includes(query);
 
@@ -101,7 +145,6 @@ function Main({ onAddItem }) {
             </label>
           </div>
 
-          {/* Baris tab kategori */}
           <div className="mt-6 flex flex-wrap gap-2">
             {categories.map((cat) => {
               const isActive = category === cat;
@@ -121,7 +164,15 @@ function Main({ onAddItem }) {
             })}
           </div>
 
-          {filteredMenuItems.length === 0 ? (
+          {loading ? (
+            <p className="mt-8 rounded-lg bg-[#f6efe4] px-4 py-8 text-center text-sm text-[#665547]">
+              Memuat daftar menu...
+            </p>
+          ) : error ? (
+            <p className="mt-8 rounded-lg bg-[#f6efe4] px-4 py-8 text-center text-sm text-red-700">
+              {error}
+            </p>
+          ) : filteredMenuItems.length === 0 ? (
             <p className="mt-8 rounded-lg bg-[#f6efe4] px-4 py-8 text-center text-sm text-[#665547]">
               Menu tidak ditemukan. Coba kata kunci atau kategori lain.
             </p>
@@ -133,8 +184,13 @@ function Main({ onAddItem }) {
                   className="bg-[#f6efe4] border border-[#39291f]/10 rounded-lg overflow-hidden flex flex-row sm:flex-col shadow-sm"
                 >
                   <img
-                    src={item.image}
+                    src={resolveMenuImage(item.image)}
                     alt={item.name}
+                    onError={(event) => {
+                      if (event.currentTarget.src !== heroImg) {
+                        event.currentTarget.src = heroImg;
+                      }
+                    }}
                     className="w-28 h-28 sm:w-full sm:h-auto sm:aspect-[4/3] shrink-0 object-cover bg-[#d9c9b2]"
                   />
                   <div className="p-3 sm:p-5 flex flex-col flex-1 min-w-0">

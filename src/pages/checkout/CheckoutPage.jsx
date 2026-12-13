@@ -7,6 +7,13 @@ import OrderSuccessView from './OrderStatusView'
 
 const ORDERS_API_URL = 'http://localhost:3001/api/orders'
 
+function getPaymentStatusLabel(status, fallback) {
+  if (status === 'paid') return 'Lunas'
+  if (status === 'pending') return 'Menunggu Pembayaran'
+  if (status === 'unpaid') return 'Belum Bayar (Kasir)'
+  return fallback
+}
+
 function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
   const navigate = useNavigate()
   const [customerName, setCustomerName] = useState('')
@@ -32,7 +39,31 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
       throw new Error(result.message || 'Pesanan gagal dikirim ke server.')
     }
 
-    return result.data
+    const savedOrder = result.data
+    return {
+      ...orderPayload,
+      ...savedOrder,
+      id: savedOrder.id,
+      customerName: savedOrder.customer_name ?? orderPayload.customerName,
+      paymentMethod: orderPayload.paymentMethod,
+      paymentStatus: getPaymentStatusLabel(
+        savedOrder.payment_status,
+        orderPayload.paymentStatus,
+      ),
+      total: Number(savedOrder.total ?? orderPayload.total),
+      items: orderPayload.items,
+    }
+  }
+
+  const confirmOrderPayment = async (orderId) => {
+    const response = await fetch(`${ORDERS_API_URL}/${encodeURIComponent(orderId)}/pay`, {
+      method: 'PATCH',
+    })
+    const result = await response.json()
+
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Status pembayaran gagal diperbarui.')
+    }
   }
 
   const handleSubmit = async (event) => {
@@ -60,11 +91,21 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
     }
 
     if (payment === 'gateway') {
-      setPendingOrder({
+      const orderToPay = {
         ...baseOrder,
         paymentStatus: 'Menunggu Pembayaran',
         status: 'Menunggu Pembayaran',
-      })
+      }
+
+      try {
+        setIsSubmitting(true)
+        const savedOrder = await createOrderInApi(orderToPay)
+        setPendingOrder(savedOrder)
+      } catch (err) {
+        setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
+      } finally {
+        setIsSubmitting(false)
+      }
       return
     }
 
@@ -90,18 +131,17 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
   const handlePaymentSuccess = async () => {
     if (!pendingOrder) return
 
-    const paidOrder = {
-      ...pendingOrder,
-      paymentStatus: 'Lunas',
-      status: 'Menunggu',
-    }
-
     try {
       setIsSubmitting(true)
-      const savedOrder = await createOrderInApi(paidOrder)
+      setStorageError('')
+      await confirmOrderPayment(pendingOrder.id)
       onClearCart()
       setPendingOrder(null)
-      setCompletedOrder(savedOrder)
+      setCompletedOrder({
+        ...pendingOrder,
+        paymentStatus: 'Lunas',
+        status: 'Menunggu',
+      })
     } catch (err) {
       setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
     } finally {
@@ -116,6 +156,7 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
         onConfirmPaid={handlePaymentSuccess}
         onCancel={() => setPendingOrder(null)}
         errorMessage={storageError}
+        isSubmitting={isSubmitting}
       />
     )
   }

@@ -1,12 +1,20 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import MENU_ITEMS from '../../data/menuData.json'
 import { formatRupiah } from '../../utils/formatCurrency'
-import { saveOrderToStorage } from '../../utils/orderStorage'
-const categories = ['Semua', ...new Set(MENU_ITEMS.map((item) => item.category).filter(Boolean))]
+
+const MENU_API_URL = 'http://localhost:3001/api/menu'
+const ORDERS_API_URL = 'http://localhost:3001/api/orders'
+
+const normalizeMenuList = (payload) => {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.data)) return payload.data
+  if (Array.isArray(payload?.items)) return payload.items
+  return []
+}
 
 function BuatPesanan() {
   const navigate = useNavigate()
+  const [menuItems, setMenuItems] = useState([])
   const [customerName, setCustomerName] = useState('')
   const [fulfillment, setFulfillment] = useState('dine-in')
   const [notes, setNotes] = useState('')
@@ -16,10 +24,34 @@ function BuatPesanan() {
   const [quantities, setQuantities] = useState({})
   const [menuSearch, setMenuSearch] = useState('')
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [category, setCategory] = useState('Semua')
+
+  useEffect(() => {
+    let active = true
+
+    const fetchMenu = async () => {
+      try {
+        const res = await fetch(MENU_API_URL)
+        const result = await res.json()
+        if (!active || !res.ok || result?.success === false) return
+        setMenuItems(normalizeMenuList(result))
+      } catch (err) {
+        console.error('Gagal memuat menu untuk kasir:', err)
+      }
+    }
+
+    fetchMenu()
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const categories = ['Semua', ...new Set(menuItems.map((item) => item.category).filter(Boolean))]
+
   const query = menuSearch.trim().toLocaleLowerCase('id-ID')
-  const filteredMenus = MENU_ITEMS.filter((item) => {
+  const filteredMenus = menuItems.filter((item) => {
     const matchesCategory = category === 'Semua' || item.category === category
     const matchesSearch =
       !query ||
@@ -30,9 +62,14 @@ function BuatPesanan() {
     return matchesCategory && matchesSearch
   })
 
-  const selectedItems = MENU_ITEMS.filter((item) => quantities[item.id] > 0).map(
-    (item) => ({ ...item, quantity: quantities[item.id] }),
-  )
+  const selectedItems = menuItems
+    .filter((item) => quantities[item.id] > 0)
+    .map((item) => ({
+      ...item,
+      price: Number(item.price) || 0,
+      quantity: quantities[item.id],
+    }))
+
   const total = selectedItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0,
@@ -72,17 +109,20 @@ function BuatPesanan() {
 
     const now = new Date()
     const order = {
-      id: `ORD-${now.getTime().toString().slice(-6)}`,
-      invoiceId: `INV-${now.getTime().toString().slice(-8)}`,
+      id: `ORD-${Date.now().toString().slice(-4)}`,
+      invoiceId: `INV-${Date.now().toString().slice(-6)}`,
       customerName: customerName.trim(),
       fulfillment,
       notes: notes.trim(),
       paymentMethod,
       items: selectedItems.map(({ id, name, price, quantity }) => ({
         id,
+        menu_item_id: id,
         name,
         price,
+        unit_price: price,
         quantity,
+        qty: quantity,
       })),
       total,
       ...(paymentMethod === 'Tunai di Kasir' &&
@@ -90,7 +130,7 @@ function BuatPesanan() {
         cashTendered: cashAmount,
         changeDue: cashAmount - total,
       }),
-      createdAt: now.toLocaleTimeString('id-ID', {
+      createdAt: new Date().toLocaleTimeString('id-ID', {
         hour: '2-digit',
         minute: '2-digit',
       }),
@@ -99,7 +139,8 @@ function BuatPesanan() {
     }
 
     try {
-      const response = await fetch('http://localhost:3001/api/orders', {
+      setIsSubmitting(true)
+      const response = await fetch(ORDERS_API_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -107,22 +148,20 @@ function BuatPesanan() {
         body: JSON.stringify(order),
       })
 
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result?.success === false) {
+        throw new Error(result?.message || `HTTP ${response.status}`)
       }
 
-      const savedOrder = await response.json()
-      const finalOrder = savedOrder?.data ?? savedOrder?.order ?? order
-
-      saveOrderToStorage(finalOrder)
+      const finalOrder = result?.data ?? result?.order ?? order
       navigate('/meja-antrean-kasir', { state: { createdOrderId: finalOrder.id } })
-    } catch {
-      try {
-        saveOrderToStorage(order)
-        navigate('/meja-antrean-kasir', { state: { createdOrderId: order.id } })
-      } catch {
-        setError('Pesanan gagal disimpan. Periksa koneksi backend dan penyimpanan browser.')
-      }
+    } catch (err) {
+      setError(
+        err?.message ||
+        'Pesanan gagal disimpan ke database. Periksa koneksi backend Express dan PostgreSQL.',
+      )
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -412,10 +451,10 @@ function BuatPesanan() {
             )}
             <button
               type="submit"
-              disabled={selectedItems.length === 0}
+              disabled={selectedItems.length === 0 || isSubmitting}
               className="mt-5 w-full rounded-lg bg-[#39291f] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#574233] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Simpan ke Antrean
+              {isSubmitting ? 'Menyimpan...' : 'Simpan ke Antrean'}
             </button>
           </aside>
         </form>

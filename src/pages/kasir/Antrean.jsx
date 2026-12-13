@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
 
 const API_BASE = 'http://localhost:3001/api/orders'
-
+const STATUS_TABS = ['Semua', 'Menunggu', 'Sedang Diramu', 'Selesai']
 const nextStatus = {
   Menunggu: 'Sedang Diramu',
   'Sedang Diramu': 'Siap Diambil',
   'Siap Diambil': 'Selesai',
 }
+
 
 function getOrderAction(order) {
   if (order.paymentStatus !== 'Lunas') {
@@ -26,6 +27,7 @@ function Antrean() {
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  
 
   const loadOrders = async () => {
     try {
@@ -141,20 +143,23 @@ function Antrean() {
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
           <div className="flex rounded-xl border border-[#39291f]/10 bg-white p-1">
-            {['Aktif', 'Selesai'].map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
-                  filter === tab
-                    ? 'bg-[#39291f] text-white'
-                    : 'text-[#665547] hover:bg-[#f5efe6]'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
+            {STATUS_TABS.map((tab) => {
+              const isActive = filter === tab
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setFilter(tab)}
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition ${
+                    isActive
+                      ? 'bg-[#39291f] text-white'
+                      : 'text-[#665547] hover:bg-[#f5efe6]'
+                  }`}
+                >
+                  {tab}
+                </button>
+              )
+            })}
           </div>
           <button
             type="button"
@@ -181,7 +186,7 @@ function Antrean() {
               {search ? 'Antrean tidak ditemukan' : `Tidak ada pesanan ${filter.toLowerCase()}`}
             </p>
             <p className="mt-1 text-xs text-[#665547]">
-              Pesanan baru akan muncul setelah pelanggan melakukan checkout.
+              Pesanan baru akan muncul setelah pesanan dibuat atau pelanggan melakukan checkout.
             </p>
           </section>
         ) : (

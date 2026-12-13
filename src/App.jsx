@@ -9,8 +9,6 @@ import StaffLoginPage from './pages/login/StaffLoginPage'
 import KasirPage from './pages/kasir/KasirPage'
 import ProtectedRoute from './components/ProtectedRoute'
 
-
-
 function AppLayout({
   cartItems,
   cartCount,

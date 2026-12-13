@@ -1,6 +1,28 @@
 import { useEffect, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
 
+const ORDERS_API_URL = 'http://localhost:3001/api/orders'
+
+function formatOrderTime(rawTime) {
+  if (!rawTime) return '—'
+  const parsed = new Date(rawTime)
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  }
+  return String(rawTime)
+}
+
+function formatPaymentDisplay(status) {
+  const raw = String(status || '').trim().toLowerCase()
+  if (raw === 'paid' || raw === 'lunas') return 'Lunas'
+  if (raw === 'pending' || raw === 'menunggu pembayaran') return 'Menunggu Pembayaran'
+  if (raw === 'unpaid' || raw.includes('belum bayar')) return 'Belum Bayar (Kasir)'
+  return status || '—'
+}
+
 function Riwayat() {
   const [orders, setOrders] = useState([])
   const [search, setSearch] = useState('')
@@ -11,12 +33,11 @@ function Riwayat() {
 
     const fetchOrders = async () => {
       try {
-        const res = await fetch('/api/orders', {
-          credentials: 'include',
-        })
+        setIsLoading(true)
+        const res = await fetch(ORDERS_API_URL)
         const result = await res.json()
         const list = Array.isArray(result) ? result : result?.data || []
-        if (active) {
+        if (active && Array.isArray(list)) {
           setOrders(list)
         }
       } catch (error) {
@@ -37,17 +58,24 @@ function Riwayat() {
   const query = search.trim().toLocaleLowerCase('id-ID')
   const completedOrders = orders.filter((order) => {
     if (order.status !== 'Selesai') return false
-    return (
-      !query ||
-      [order.id, order.customerName, order.invoiceId]
-        .filter(Boolean)
-        .some((value) => value.toLocaleLowerCase('id-ID').includes(query))
-    )
+    if (!query) return true
+
+    const searchTargets = [
+      order.id,
+      order.order_code,
+      order.invoiceId,
+      order.customerName,
+      order.customer_name,
+    ]
+      .filter((val) => val !== null && val !== undefined)
+      .map((val) => String(val).toLocaleLowerCase('id-ID'))
+
+    return searchTargets.some((value) => value.includes(query))
   })
 
   const completedTotal = completedOrders.reduce(
-    (total, order) => total + (Number(order.total) || 0),
-    0,
+    (total, order) => total + (Number(order.total ?? order.total_amount) || 0),
+    0
   )
 
   return (
@@ -86,7 +114,11 @@ function Riwayat() {
           </div>
         </section>
 
-        {completedOrders.length === 0 ? (
+        {isLoading ? (
+          <section className="mt-5 rounded-xl border border-[#39291f]/10 bg-white px-6 py-16 text-center">
+            <p className="text-sm text-[#665547]">Memuat riwayat pesanan...</p>
+          </section>
+        ) : completedOrders.length === 0 ? (
           <section className="mt-5 rounded-xl border border-dashed border-[#39291f]/20 bg-white px-6 py-16 text-center">
             <p className="text-lg font-semibold">
               {query ? 'Pesanan tidak ditemukan' : 'Belum ada pesanan selesai'}
@@ -110,21 +142,21 @@ function Riwayat() {
                 </thead>
                 <tbody className="divide-y divide-[#39291f]/10">
                   {completedOrders.map((order) => (
-                    <tr key={order.id}>
+                    <tr key={order.id ?? order.order_code}>
                       <td className="px-5 py-4 font-mono text-xs font-semibold">
-                        {order.id}
+                        {order.order_code || order.id}
                       </td>
                       <td className="px-5 py-4 font-medium">
-                        {order.customerName || 'Pelanggan'}
+                        {order.customerName || order.customer_name || 'Pelanggan'}
                       </td>
                       <td className="px-5 py-4 text-[#665547]">
-                        {order.createdAt || '—'}
+                        {formatOrderTime(order.createdAt || order.created_at)}
                       </td>
                       <td className="px-5 py-4 text-[#665547]">
-                        {order.paymentStatus || '—'}
+                        {formatPaymentDisplay(order.paymentStatus ?? order.payment_status)}
                       </td>
                       <td className="px-5 py-4 text-right font-semibold">
-                        {formatRupiah(Number(order.total) || 0)}
+                        {formatRupiah(Number(order.total ?? order.total_amount) || 0)}
                       </td>
                     </tr>
                   ))}

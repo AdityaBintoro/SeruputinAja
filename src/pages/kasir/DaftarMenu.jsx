@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import MENU_ITEMS from '../../data/menuData.json'
 import { formatRupiah } from '../../utils/formatCurrency'
 
-const CATEGORIES = ['Semua', ...new Set(MENU_ITEMS.map((item) => item.category).filter(Boolean))]
+const MENU_API_URL = 'http://localhost:3001/api/menu'
 
 const resolveImageSrc = (src) => {
   if (!src) return ''
@@ -13,12 +12,45 @@ const resolveImageSrc = (src) => {
   return `/${src.replace(/^\.?\//, '')}`
 }
 
+const normalizeMenuList = (payload) => {
+  if (Array.isArray(payload)) return payload
+  if (Array.isArray(payload?.data)) return payload.data
+  if (Array.isArray(payload?.items)) return payload.items
+  return []
+}
+
 function DaftarMenu() {
+  const [menuItems, setMenuItems] = useState([])
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('Semua')
 
+  useEffect(() => {
+    let active = true
+
+    const fetchMenuFromDb = async () => {
+      try {
+        const response = await fetch(MENU_API_URL)
+        const result = await response.json()
+        if (!active || !response.ok || result?.success === false) return
+
+        const items = normalizeMenuList(result)
+        setMenuItems(items)
+      } catch {
+        // Biarkan kosong jika gagal mengambil data dari server
+      }
+    }
+
+    fetchMenuFromDb()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const categories = ['Semua', ...new Set(menuItems.map((item) => item.category).filter(Boolean))]
+
   const query = search.trim().toLocaleLowerCase('id-ID')
-  const visibleItems = MENU_ITEMS.filter((item) => {
+  const visibleItems = menuItems.filter((item) => {
     const matchesCategory = category === 'Semua' || item.category === category
     const matchesSearch =
       !query ||
@@ -60,7 +92,7 @@ function DaftarMenu() {
         </label>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const isActive = category === cat
             return (
               <button

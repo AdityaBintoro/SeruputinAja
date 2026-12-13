@@ -1,6 +1,6 @@
 import { formatRupiah } from '../../utils/formatCurrency'
 
-function PaymentGatewayModal({ order, onConfirmPaid, onCancel, errorMessage }) {
+function PaymentGatewayModal({ order, onConfirmPaid, onCancel, errorMessage, isSubmitting }) {
   return (
     <main className="mx-auto flex min-h-[calc(100vh-10rem)] max-w-xl items-center px-6 py-14">
       <section className="w-full rounded-xl border border-[#39291f]/15 bg-[#f6efe4] p-6 shadow-sm md:p-8">
@@ -55,9 +55,10 @@ function PaymentGatewayModal({ order, onConfirmPaid, onCancel, errorMessage }) {
           <button
             type="button"
             onClick={onConfirmPaid}
-            className="w-full rounded-md bg-tan px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:brightness-110"
+            disabled={isSubmitting}
+            className="w-full rounded-md bg-tan px-5 py-3 text-sm font-medium text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Simulasi: Konfirmasi Pembayaran Berhasil
+            {isSubmitting ? 'Memproses...' : 'Simulasi: Konfirmasi Pembayaran Berhasil'}
           </button>
           <button
             type="button"

@@ -3,13 +3,9 @@ import { useNavigate } from 'react-router'
 
 const ORDERS_API_URL = 'http://localhost:3001/api/orders'
 
-function OrderSuccessView({ order }) {
+function OrderStatusView({ order }) {
   const navigate = useNavigate()
   const [currentOrder, setCurrentOrder] = useState(order)
-
-  useEffect(() => {
-    setCurrentOrder(order)
-  }, [order])
 
   useEffect(() => {
     if (!order?.id) return
@@ -26,7 +22,12 @@ function OrderSuccessView({ order }) {
 
         const latest = result.data.find((item) => item.id === order.id)
         if (latest) {
-          setCurrentOrder(latest)
+          setCurrentOrder((current) => ({
+            ...current,
+            ...latest,
+            fulfillment: latest.fulfillment ?? current.fulfillment,
+            notes: latest.notes ?? current.notes,
+          }))
         }
       } catch {
         // Abaikan error jaringan sementara saat polling
@@ -106,4 +107,4 @@ function OrderSuccessView({ order }) {
   )
 }
 
-export default OrderSuccessView
+export default OrderStatusView
