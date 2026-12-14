@@ -51,7 +51,7 @@ function LoginPage({ onLoginSuccess }) {
             localStorage.setItem('staff_token', data.token)
             
             // btw admin belom dibikin soon 
-            const redirectPath = sessionData.role === 'admin' ? 'panel-admin' : '/meja-antrean-kasir'
+            const redirectPath = sessionData.role === 'admin' ? '/panel-admin' : '/Staff_operasional'
             navigate(redirectPath, { replace: true })
 
         } catch {

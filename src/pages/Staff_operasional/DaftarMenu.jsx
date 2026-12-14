@@ -73,7 +73,7 @@ function DaftarMenu() {
             </p>
           </div>
           <Link
-            to="/meja-antrean-kasir/buat-pesanan"
+            to="/Staff_operasional/buat-pesanan"
             className="w-fit rounded-lg bg-[#39291f] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#574233]"
           >
             Buat Pesanan
@@ -153,7 +153,7 @@ function DaftarMenu() {
                         {formatRupiah(item.price)}
                       </span>
                       <Link
-                        to="/meja-antrean-kasir/buat-pesanan"
+                        to="/Staff_operasional/buat-pesanan"
                         state={{ preselectItemId: item.id }}
                         className="rounded-md bg-[#B98F5E] px-3.5 py-2 text-xs font-medium text-white transition hover:brightness-110 sm:px-4 sm:text-sm"
                       >

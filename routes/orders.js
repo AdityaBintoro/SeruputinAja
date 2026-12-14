@@ -1,5 +1,5 @@
 import express from 'express'
-import { pool } from '../config/db.js' 
+import { pool } from '../config/db.js'
 
 const router = express.Router()
 
@@ -50,9 +50,9 @@ function formatOrder(order, items = [], extra = {}) {
     total: Number(order.total),
     createdAt: order.created_at
       ? new Date(order.created_at).toLocaleTimeString('id-ID', {
-          hour: '2-digit',
-          minute: '2-digit',
-        })
+        hour: '2-digit',
+        minute: '2-digit',
+      })
       : '',
     items,
   }
@@ -60,7 +60,7 @@ function formatOrder(order, items = [], extra = {}) {
 
 async function getOrderItems(orderIds) {
   if (orderIds.length === 0) return new Map()
-    
+
   const result = await pool.query(
     `SELECT oi.order_id, oi.menu_item_id, oi.qty, oi.unit_price, mi.name
      FROM order_items oi
@@ -87,16 +87,38 @@ async function getOrderItems(orderIds) {
 
 router.get('/api/orders', async (req, res) => {
   try {
+    await pool.query(`
+      UPDATE orders
+      SET status = 'Dibatalkan'
+      WHERE status = 'Menunggu'
+        AND payment_status <> 'paid'
+        AND created_at <= NOW() - INTERVAL '15 minutes'
+    `)
+
     const showAll = req.query.all === 'true'
 
     const queryText = showAll
-      ? 'SELECT * FROM orders ORDER BY id DESC'
-      : `SELECT * FROM orders
+      ? `SELECT *
+         FROM orders
+         ORDER BY
+           CASE WHEN status = 'Selesai' THEN 1 ELSE 0 END ASC,
+           CASE WHEN status <> 'Selesai' THEN id END ASC,
+           CASE WHEN status = 'Selesai' THEN id END DESC`
+      : `SELECT *
+         FROM orders
          WHERE (created_at AT TIME ZONE 'Asia/Jakarta')::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-         ORDER BY id DESC`
+           AND status IN ('Menunggu', 'Sedang Diramu', 'Siap Diambil', 'Selesai')
+         ORDER BY
+           CASE WHEN status = 'Selesai' THEN 1 ELSE 0 END ASC,
+           CASE WHEN status <> 'Selesai' THEN id END ASC,
+           CASE WHEN status = 'Selesai' THEN id END DESC`
 
     const result = await pool.query(queryText)
-    return res.json({ success: true, data: result.rows })
+    const itemsByOrder = await getOrderItems(result.rows.map((order) => order.id))
+    const orders = result.rows.map((order) =>
+      formatOrder(order, itemsByOrder.get(String(order.id)) || [])
+    )
+    return res.json({ success: true, data: orders })
   } catch (err) {
     console.error('Gagal mengambil daftar pesanan:', err)
     return res.status(500).json({ success: false, message: 'Gagal mengambil data pesanan.' })
@@ -202,15 +224,57 @@ router.post('/api/orders', async (req, res) => {
   }
 })
 
+
+
 router.patch('/api/orders/:id/pay', async (req, res) => {
   try {
+    const paramId = String(req.params.id).trim()
+    const { cashReceived, changeAmount, paymentMethod } = req.body || {}
+    const isCashPayment = cashReceived !== undefined
+    const received = isCashPayment ? Number(cashReceived) : null
+    let orderTotal = null
+
+    if (isCashPayment) {
+      if (!Number.isFinite(received) || received < 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Nominal uang yang diterima tidak valid.',
+        })
+      }
+
+      const orderCheck = await pool.query(
+        'SELECT total FROM orders WHERE id::text = $1 OR order_code = $1 LIMIT 1',
+        [paramId]
+      )
+
+      if (orderCheck.rows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' })
+      }
+
+      orderTotal = Number(orderCheck.rows[0].total)
+      if (received < orderTotal) {
+        return res.status(400).json({
+          success: false,
+          message: 'Nominal uang yang diterima belum mencukupi total pesanan.',
+        })
+      }
+    }
+
     const result = await pool.query(
       `UPDATE orders
        SET payment_status = 'paid',
-           paid_at = COALESCE(paid_at, NOW())
+           paid_at = COALESCE(paid_at, NOW()),
+           payment_method = COALESCE($2, payment_method)
        WHERE id::text = $1 OR order_code = $1
        RETURNING *`,
-      [String(req.params.id)]
+      [
+        paramId,
+        isCashPayment
+          ? 'tunai'
+          : paymentMethod
+            ? String(paymentMethod).trim()
+            : null,
+      ]
     )
 
     if (result.rows.length === 0) {
@@ -219,9 +283,18 @@ router.patch('/api/orders/:id/pay', async (req, res) => {
 
     const order = result.rows[0]
     const itemsByOrder = await getOrderItems([order.id])
+    const formatted = formatOrder(order, itemsByOrder.get(String(order.id)) || [])
+
     return res.json({
       success: true,
-      data: formatOrder(order, itemsByOrder.get(String(order.id)) || []),
+      data: {
+        ...formatted,
+        paymentStatus: 'Lunas',
+        cashReceived: isCashPayment ? received : cashReceived ?? null,
+        changeAmount: isCashPayment
+          ? received - orderTotal
+          : changeAmount ?? null,
+      },
     })
   } catch (err) {
     console.error('Error saat update status bayar:', err)
@@ -231,9 +304,10 @@ router.patch('/api/orders/:id/pay', async (req, res) => {
 
 router.patch('/api/orders/:id/status', async (req, res) => {
   try {
+    const paramId = String(req.params.id).trim()
     const currentRes = await pool.query(
       'SELECT * FROM orders WHERE id::text = $1 OR order_code = $1 LIMIT 1',
-      [String(req.params.id)]
+      [paramId]
     )
 
     const currentOrder = currentRes.rows[0]
@@ -241,15 +315,29 @@ router.patch('/api/orders/:id/status', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' })
     }
 
-    const nextStatus = nextStatusMap[currentOrder.status || 'Menunggu']
+    const currentStatus = currentOrder.status || 'Menunggu'
+    const nextStatus = nextStatusMap[currentStatus]
     if (!nextStatus) {
-      return res.status(400).json({ success: false, message: 'Pesanan sudah Selesai.' })
+      return res.status(400).json({
+        success: false,
+        message: `Pesanan dengan status "${currentStatus}" tidak dapat dilanjutkan.`,
+      })
     }
 
     const updatedRes = await pool.query(
-      'UPDATE orders SET status = $1 WHERE id = $2 RETURNING *',
-      [nextStatus, currentOrder.id]
+      `UPDATE orders
+       SET status = $1
+       WHERE id = $2 AND status IS NOT DISTINCT FROM $3
+       RETURNING *`,
+      [nextStatus, currentOrder.id, currentOrder.status]
     )
+
+    if (updatedRes.rows.length === 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Status pesanan baru saja berubah, muat ulang antrean.',
+      })
+    }
 
     const updatedOrder = updatedRes.rows[0]
     const itemsByOrder = await getOrderItems([updatedOrder.id])
@@ -262,5 +350,4 @@ router.patch('/api/orders/:id/status', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Gagal memperbarui status pesanan.' })
   }
 })
-
 export default router

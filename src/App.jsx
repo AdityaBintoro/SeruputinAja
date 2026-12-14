@@ -6,7 +6,7 @@ import Main from './components/main'
 import { useCart } from './hooks/useCart'
 import CheckoutPage from './pages/checkout/CheckoutPage'
 import StaffLoginPage from './pages/login/StaffLoginPage'
-import KasirPage from './pages/kasir/KasirPage'
+import StaffPage from './pages/Staff_operasional/StaffPage'
 import ProtectedRoute from './components/ProtectedRoute'
 
 function AppLayout({
@@ -20,14 +20,18 @@ function AppLayout({
   handleClearCart,
 }) {
   const { pathname } = useLocation()
-  const isCashierPage =
-  pathname === '/meja-antrean-kasir' ||
-  pathname.startsWith('/meja-antrean-kasir/')
+  const isStaffPage =
+    pathname === '/Staff_operasional' ||
+    pathname.startsWith('/Staff_operasional/')
   const isLoginPage = pathname === '/login-staff-seruputin'
+  const isOrderStatusPage =
+    pathname === '/checkout' || pathname.startsWith('/checkout/');
+
+  const showHeader = !isStaffPage && !isLoginPage && !isOrderStatusPage;
 
   return (
     <div className="min-h-screen bg-ink text-[#39291f] font-sans antialiased">
-      {!isCashierPage && !isLoginPage && (
+      {showHeader && (
         <Header
           cartItems={cartItems}
           cartCount={cartCount}
@@ -52,16 +56,15 @@ function AppLayout({
         />
         <Route path="/login-staff-seruputin" element={<StaffLoginPage />} />
         <Route
-          path="/meja-antrean-kasir/*"
+          path="/Staff_operasional/*"
           element={
-            <ProtectedRoute allowedRoles={['kasir']}>
-              <KasirPage />
+            <ProtectedRoute allowedRoles={['staff']}>
+              <StaffPage />
             </ProtectedRoute>
           }
         />
       </Routes>
-
-      {!isCashierPage && !isLoginPage && <Footer />}
+      {!isStaffPage && !isLoginPage && <Footer />}
     </div>
   )
 }

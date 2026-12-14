@@ -1,62 +1,105 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
+import CashPaymentModal from './CashPaymentModal'
 
 const API_BASE = 'http://localhost:3001/api/orders'
-const STATUS_TABS = ['Semua', 'Menunggu', 'Sedang Diramu', 'Selesai']
-const nextStatus = {
+const STATUS_TABS = ['Semua', 'Menunggu', 'Sedang Diramu', 'Siap Diambil', 'Selesai']
+const NEXT_STATUS = {
   Menunggu: 'Sedang Diramu',
   'Sedang Diramu': 'Siap Diambil',
   'Siap Diambil': 'Selesai',
 }
 
+function getRawPaymentStatus(order) {
+  return order?.paymentStatus ?? order?.payment_status ?? ''
+}
+
+function isPaidOrder(order) {
+  const normalized = String(getRawPaymentStatus(order)).trim().toLowerCase()
+  return normalized === 'lunas' || normalized === 'paid'
+}
 
 function getOrderAction(order) {
-  if (order.paymentStatus !== 'Lunas') {
+  if (!isPaidOrder(order)) {
     return { label: 'Konfirmasi Bayar', next: 'paid' }
   }
 
   const status = order.status || 'Menunggu'
-  return nextStatus[status]
-    ? { label: `Lanjut: ${nextStatus[status]}`, next: nextStatus[status] }
+  return NEXT_STATUS[status]
+    ? { label: `Lanjut: ${NEXT_STATUS[status]}`, next: NEXT_STATUS[status] }
     : null
+}
+
+async function parseJsonSafe(response) {
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
 }
 
 function Antrean() {
   const [orders, setOrders] = useState([])
-  const [filter, setFilter] = useState('Aktif')
+  const [filter, setFilter] = useState('Semua')
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  
 
-  const loadOrders = async () => {
+  const [cashModalOrder, setCashModalOrder] = useState(null)
+  const [cashReceived, setCashReceived] = useState('')
+  const [submittingPay, setSubmittingPay] = useState(false)
+  const [cashPaymentError, setCashPaymentError] = useState('')
+
+  const isFetchingRef = useRef(false)
+
+  const loadOrders = useCallback(async ({ silent = false } = {}) => {
+    if (isFetchingRef.current) return
+    isFetchingRef.current = true
+
+    if (!silent) {
+      setLoading(true)
+    }
+
     try {
       const response = await fetch(API_BASE, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
       })
-      const result = await response.json()
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Gagal memuat antrean.')
+      const result = await parseJsonSafe(response)
+
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Gagal memuat antrean.')
       }
+
       setOrders(Array.isArray(result.data) ? result.data : [])
       setError('')
-    } catch {
-      setError('Tidak bisa terhubung ke server antrean Express.')
+    } catch (err) {
+      if (!silent) {
+        setError(err?.message || 'Tidak bisa terhubung ke server antrean Express.')
+      }
     } finally {
-      setLoading(false)
+      isFetchingRef.current = false
+      if (!silent) {
+        setLoading(false)
+      }
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadOrders()
-  }, [])
+
+    const intervalId = setInterval(() => {
+      loadOrders({ silent: true })
+    }, 3000)
+
+    return () => clearInterval(intervalId)
+  }, [loadOrders])
 
   const visibleOrders = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('id-ID')
     return orders.filter((order) => {
-      const isComplete = order.status === 'Selesai'
-      const matchesFilter = filter === 'Selesai' ? isComplete : !isComplete
+      const status = order.status || 'Menunggu'
+      const matchesFilter = filter === 'Semua' || status === filter
       const matchesSearch =
         !query ||
         [order.queueNumber, order.id, order.customerName]
@@ -69,39 +112,100 @@ function Antrean() {
 
   const activeCount = orders.filter((o) => o.status !== 'Selesai').length
   const brewingCount = orders.filter((o) => o.status === 'Sedang Diramu').length
-  const unpaidCount = orders.filter((o) => o.paymentStatus !== 'Lunas').length
+  const unpaidCount = orders.filter((o) => !isPaidOrder(o)).length
+
+  const replaceOrderInState = useCallback((updatedOrder) => {
+    if (!updatedOrder?.id) return
+    setOrders((prev) =>
+      prev.map((item) => (item.id === updatedOrder.id ? { ...item, ...updatedOrder } : item))
+    )
+  }, [])
 
   const handleAction = async (order) => {
     const action = getOrderAction(order)
     if (!action) return
 
-    try {
-      const url =
-        action.next === 'paid'
-          ? `${API_BASE}/${order.id}/pay`
-          : `${API_BASE}/${order.id}/status`
+    if (action.next === 'paid') {
+      setCashModalOrder(order)
+      setCashReceived('')
+      setCashPaymentError('')
+      return
+    }
 
-      const response = await fetch(url, {
+    try {
+      const response = await fetch(`${API_BASE}/${order.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
       })
-      const result = await response.json()
+      const result = await parseJsonSafe(response)
 
-      if (!response.ok || !result.success) {
-        setError(result.message || 'Gagal memperbarui status pesanan.')
+      if (!response.ok || !result?.success) {
+        setError(result?.message || 'Gagal memperbarui status pesanan.')
         return
       }
 
-      setOrders((prev) =>
-        prev.map((item) => (item.id === order.id ? result.data : item))
-      )
+      replaceOrderInState(result.data)
       setError('')
     } catch {
       setError('Gagal memperbarui status ke server Express.')
     }
   }
 
+  const closeCashModal = () => {
+    if (submittingPay) return
+    setCashModalOrder(null)
+    setCashReceived('')
+    setCashPaymentError('')
+  }
+
+  const handleConfirmCashPayment = async (e) => {
+    e.preventDefault()
+    if (!cashModalOrder || submittingPay) return
+
+    const total = Number(cashModalOrder.total || 0)
+    const received = Number(cashReceived)
+
+    if (!Number.isFinite(received) || received < total) {
+      setCashPaymentError('Nominal uang belum mencukupi total tagihan.')
+      return
+    }
+
+    setSubmittingPay(true)
+    try {
+      const response = await fetch(`${API_BASE}/${cashModalOrder.id}/pay`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentMethod: 'Tunai',
+          cashReceived: received,
+          changeAmount: received - total,
+        }),
+      })
+      const result = await parseJsonSafe(response)
+
+      if (!response.ok || !result?.success) {
+        throw new Error(result?.message || 'Gagal mengonfirmasi pembayaran tunai.')
+      }
+
+      replaceOrderInState({
+        ...result.data,
+        paymentStatus: result.data?.paymentStatus || 'Lunas',
+      })
+      setCashModalOrder(null)
+      setCashReceived('')
+      setCashPaymentError('')
+      setError('')
+    } catch (err) {
+      setCashPaymentError(
+        err?.message || 'Gagal mengonfirmasi pembayaran tunai ke server Express.'
+      )
+    } finally {
+      setSubmittingPay(false)
+    }
+  }
+
   return (
+    // Main content
     <main className="flex-1 bg-[#f5efe6] px-4 py-8 text-[#39291f] md:px-8 md:py-12">
       <div className="mx-auto max-w-6xl">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -140,7 +244,7 @@ function Antrean() {
             <p className="mt-1 text-2xl font-bold text-amber-800">{unpaidCount}</p>
           </div>
         </section>
-
+     
         <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
           <div className="flex rounded-xl border border-[#39291f]/10 bg-white p-1">
             {STATUS_TABS.map((tab) => {
@@ -161,17 +265,13 @@ function Antrean() {
               )
             })}
           </div>
-          <button
-            type="button"
-            onClick={loadOrders}
-            className="rounded-xl border border-[#39291f]/15 bg-white px-3.5 py-2 text-xs font-semibold text-[#39291f] transition hover:bg-[#efe6d8]"
-          >
-            Muat Ulang Antrean
-          </button>
         </div>
 
         {error && (
-          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-xs font-medium text-red-800">
+          <p
+            role="alert"
+            className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-xs font-medium text-red-800"
+          >
             {error}
           </p>
         )}
@@ -194,7 +294,10 @@ function Antrean() {
             {visibleOrders.map((order) => {
               const status = order.status || 'Menunggu'
               const action = getOrderAction(order)
-              const isPaid = order.paymentStatus === 'Lunas'
+              const isPaid = isPaidOrder(order)
+              const paymentBadgeText = isPaid
+                ? 'Lunas'
+                : getRawPaymentStatus(order) || 'Belum bayar'
 
               return (
                 <article
@@ -227,7 +330,7 @@ function Antrean() {
                               : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {order.paymentStatus || 'Belum bayar'}
+                          {paymentBadgeText}
                         </span>
                         <span className="rounded-full bg-[#f5efe6] px-2.5 py-0.5 text-[11px] font-semibold text-[#39291f]">
                           {status}
@@ -282,6 +385,19 @@ function Antrean() {
           </section>
         )}
       </div>
+
+      <CashPaymentModal
+        order={cashModalOrder}
+        cashReceived={cashReceived}
+        submitting={submittingPay}
+        errorMessage={cashPaymentError}
+        onChangeCash={(value) => {
+          setCashReceived(value)
+          setCashPaymentError('')
+        }}
+        onClose={closeCashModal}
+        onConfirm={handleConfirmCashPayment}
+      />
     </main>
   )
 }

@@ -154,7 +154,7 @@ function BuatPesanan() {
       }
 
       const finalOrder = result?.data ?? result?.order ?? order
-      navigate('/meja-antrean-kasir', { state: { createdOrderId: finalOrder.id } })
+      navigate('/Staff_operasional', { state: { createdOrderId: finalOrder.id } })
     } catch (err) {
       setError(
         err?.message ||

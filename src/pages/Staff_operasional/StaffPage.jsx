@@ -1,27 +1,29 @@
 
 
 import { Navigate, Route, Routes } from 'react-router'
-import KasirFooter from './KasirFooter'
-import KasirHeader from './KasirHeader'
+import StaffFooter from './StaffFooter'
+import StaffHeader from './StaffHeader'
 import Antrean from './Antrean'
 import BuatPesanan from './BuatPesanan'
 import DaftarMenu from './DaftarMenu'
 import Riwayat from './Riwayat'
 
-function KasirPage() {
+function StaffPage() {
+  const basePath = '/Staff_operasional'
+
   return (
     <div className="flex min-h-screen flex-col">
-      <KasirHeader />
+      <StaffHeader />
       <Routes>
         <Route index element={<Antrean />} />
         <Route path="buat-pesanan" element={<BuatPesanan />} />
         <Route path="menu" element={<DaftarMenu />} />
         <Route path="riwayat" element={<Riwayat />} />
-        <Route path="*" element={<Navigate to="/meja-antrean-kasir" replace />} />
+        <Route path="*" element={<Navigate to={basePath} replace />} />
       </Routes>
-      <KasirFooter />
+      <StaffFooter />
     </div>
   )
 }
 
-export default KasirPage
+export default StaffPage

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
 
-const ORDERS_API_URL = 'http://localhost:3001/api/orders'
+const ORDERS_API_URL = 'http://localhost:3001/api/orders?all=true'
 
 function formatOrderTime(rawTime) {
   if (!rawTime) return '—'

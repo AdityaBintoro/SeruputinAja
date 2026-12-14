@@ -1,10 +1,10 @@
 import { Link, useLocation, useNavigate } from 'react-router'
 
 const cashierNavigation = [
-  { label: 'Antrean Pesanan', path: '/meja-antrean-kasir' },
-  { label: 'Buat Pesanan', path: '/meja-antrean-kasir/buat-pesanan' },
-  { label: 'Daftar Menu', path: '/meja-antrean-kasir/menu' },
-  { label: 'Riwayat Pesanan', path: '/meja-antrean-kasir/riwayat' },
+  { label: 'Antrean Pesanan', path: '/Staff_operasional' },
+  { label: 'Buat Pesanan', path: '/Staff_operasional/buat-pesanan' },
+  { label: 'Daftar Menu', path: '/Staff_operasional/menu' },
+  { label: 'Riwayat Pesanan', path: '/Staff_operasional/riwayat' },
 ]
 
 function KasirHeader() {
@@ -16,20 +16,20 @@ function KasirHeader() {
     <header className="sticky top-0 z-30 border-b border-[#39291f]/12 bg-[#f6efe4]/95 px-4 py-3.5 text-[#39291f] backdrop-blur-xs md:px-8">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
-          to="/meja-antrean-kasir"
+          to="/Staff_operasional"
           className="text-lg font-bold tracking-tight text-[#39291f]"
         >
           SeruputinAja
-          <span className="ml-2 text-sm font-semibold text-tan">Panel Kasir</span>
+          <span className="ml-2 text-sm font-semibold text-tan">Panel Staff Operasional</span>
         </Link>
 
         <nav
-          aria-label="Navigasi kasir"
+          aria-label="Navigasi staff operasional"
           className="flex flex-wrap items-center gap-2"
         >
           {cashierNavigation.map(({ label, path }) => {
             const isActive =
-              path === '/meja-antrean-kasir'
+              path === '/Staff_operasional'
                 ? normalizedPath === path
                 : normalizedPath.startsWith(path)
 
@@ -56,7 +56,7 @@ function KasirHeader() {
             }}
             className="rounded-lg px-3 py-2 text-xs font-semibold text-[#665547] transition-colors hover:bg-[#e9dfd1]/60 hover:text-[#39291f]"
           >
-            Keluar Kasir
+            Keluar Staff Operasional
           </button>
         </nav>
       </div>
