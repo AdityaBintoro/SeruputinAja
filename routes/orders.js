@@ -350,4 +350,26 @@ router.patch('/api/orders/:id/status', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Gagal memperbarui status pesanan.' })
   }
 })
+
+router.get('/api/history-orders', async (req, res) => {
+  try {
+    const queryText = `
+      SELECT *
+      FROM orders
+      WHERE (created_at AT TIME ZONE 'Asia/Jakarta')::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+        AND status = 'Selesai'
+      ORDER BY id DESC
+    `
+    const result = await pool.query(queryText)
+    const itemsByOrder = await getOrderItems(result.rows.map((order) => order.id))
+    const orders = result.rows.map((order) =>
+      formatOrder(order, itemsByOrder.get(String(order.id)) || [])
+    )
+    return res.json({ success: true, data: orders })
+  } catch (err) {
+    console.error('Gagal mengambil riwayat pesanan:', err)
+    return res.status(500).json({ success: false, message: 'Gagal mengambil riwayat pesanan.' })
+  }
+})
+
 export default router

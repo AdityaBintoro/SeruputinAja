@@ -1,17 +1,31 @@
 import { useEffect, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
 
-const ORDERS_API_URL = 'http://localhost:3001/api/orders?all=true'
+const ORDERS_API_URL = 'http://localhost:3001/api/history-orders'
 
 function formatOrderTime(rawTime) {
   if (!rawTime) return '—'
-  const parsed = new Date(rawTime)
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+
+  if (typeof rawTime === 'string') {
+    const trimmed = rawTime.trim()
+    const timeOnly = trimmed.match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/)
+    if (timeOnly) {
+      return `${timeOnly[1].padStart(2, '0')}.${timeOnly[2]}`
+    }
   }
+
+  const parsed = rawTime instanceof Date ? rawTime : new Date(rawTime)
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed
+      .toLocaleTimeString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      })
+      .replace(':', '.')
+  }
+
   return String(rawTime)
 }
 

@@ -1,40 +1,55 @@
 import express from 'express'
 import bcrypt from 'bcrypt'
-import { pool } from '../config/db.js' // sesuaikan path db.js kamu
+import 'dotenv/config'
+import jwt from 'jsonwebtoken'
+import { pool } from '../config/db.js'
 
 const router = express.Router()
 
-const tokenSessions = new Map()
+const JWT_SECRET = process.env.JWT_SECRET
+if (!JWT_SECRET) {
+  throw new Error('JWT_SECRET wajib diatur di environment variable.')
+}
 
 export function requireRole(...allowedRoles) {
   return (req, res, next) => {
     const authHeader = req.headers.authorization || ''
-    const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-    const session = tokenSessions.get(token)
+    const [scheme, token] = authHeader.split(' ')
 
-    if (!token || !session) {
+    if (scheme !== 'Bearer' || !token) {
       return res.status(401).json({
         success: false,
         message: 'Harus login terlebih dahulu.',
       })
     }
 
-    if (allowedRoles.length > 0 && !allowedRoles.includes(session.role)) {
+    let decoded
+    try {
+      decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] })
+    } catch (err) {
+      return res.status(401).json({
+        success: false,
+        message: err.name === 'TokenExpiredError' ? 'Token sudah kedaluwarsa.' : 'Token tidak valid.',
+      })
+    }
+
+    if (allowedRoles.length > 0 && !allowedRoles.includes(decoded.role)) {
       return res.status(403).json({
         success: false,
         message: 'Akun ini tidak memiliki akses ke halaman/aksi ini.',
       })
     }
 
-    req.user = session
+    req.user = decoded
     return next()
   }
 }
 
 router.post('/api/login', async (req, res) => {
-  const { username, password } = req.body
+  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : ''
+  const rawPassword = typeof req.body?.password === 'string' ? req.body.password : ''
 
-  if (!username || !password) {
+  if (!rawUsername || !rawPassword) {
     return res.status(400).json({
       success: false,
       message: 'Username dan password wajib diisi.',
@@ -43,8 +58,8 @@ router.post('/api/login', async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, username, password, name, role FROM users WHERE username = $1 LIMIT 1',
-      [String(username).trim()]
+      'SELECT id, username, password, name, role FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1',
+      [rawUsername]
     )
 
     const foundUser = result.rows[0]
@@ -55,7 +70,7 @@ router.post('/api/login', async (req, res) => {
       })
     }
 
-    const isMatch = await bcrypt.compare(String(password), foundUser.password)
+    const isMatch = await bcrypt.compare(rawPassword, foundUser.password)
     if (!isMatch) {
       return res.status(401).json({
         success: false,
@@ -70,8 +85,10 @@ router.post('/api/login', async (req, res) => {
       role: foundUser.role,
     }
 
-    const token = `tok-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-    tokenSessions.set(token, safeUser)
+    const token = jwt.sign(safeUser, JWT_SECRET, {
+      algorithm: 'HS256',
+      expiresIn: '12h',
+    })
 
     return res.json({
       success: true,
@@ -86,7 +103,6 @@ router.post('/api/login', async (req, res) => {
     })
   }
 })
-
 
 router.get('/api/auth/me', requireRole(), (req, res) => {
   return res.json({

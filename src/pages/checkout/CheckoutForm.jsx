@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { validateCustomerName } from '../../utils/orderValidation'
+
 const PAYMENT_OPTIONS = [
   ['gateway', 'Payment Gateway', 'QRIS, E-Wallet, atau Virtual Account'],
   ['cash', 'Bayar di Kasir', 'Tunai langsung saat pemesanan'],
@@ -6,6 +9,7 @@ const PAYMENT_OPTIONS = [
 function CheckoutForm({
   customerName,
   onCustomerNameChange,
+  onCustomerNameValidChange,
   fulfillment,
   onFulfillmentChange,
   notes,
@@ -15,23 +19,48 @@ function CheckoutForm({
   cashConfirmed,
   onCashConfirmedChange,
 }) {
+  const [touched, setTouched] = useState(false)
+  const check = validateCustomerName(customerName)
+  const showNameError = (touched || customerName.length > 0) && !check.valid
+
+  useEffect(() => {
+    if (typeof onCustomerNameValidChange === 'function') {
+      onCustomerNameValidChange(check.valid)
+    }
+  }, [check.valid, onCustomerNameValidChange])
+
   return (
     <div className="space-y-6">
       <section className="rounded-xl border border-[#39291f]/10 bg-[#f6efe4] p-5 md:p-6">
         <h2 className="text-lg font-semibold">Detail Pesanan</h2>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-medium">
-            Atas nama siapa
-            <input
-              type="text"
-              name="customerName"
-              required
-              value={customerName}
-              onChange={(e) => onCustomerNameChange(e.target.value)}
-              className="mt-2 w-full rounded-md border border-[#39291f]/20 bg-white px-4 py-3 font-normal outline-none focus:border-tan"
-              placeholder="Contoh: Adit"
-            />
-          </label>
+          <div className="text-sm font-medium">
+            <label className="block">
+              Atas nama siapa
+              <input
+                type="text"
+                name="customerName"
+                required
+                value={customerName}
+                onChange={(e) => {
+                  onCustomerNameChange(e.target.value)
+                  if (!touched) setTouched(true)
+                }}
+                onBlur={() => setTouched(true)}
+                aria-invalid={showNameError}
+                className={`mt-2 w-full rounded-md border bg-white px-4 py-3 font-normal outline-none ${showNameError
+                    ? 'border-red-500 focus:border-red-500'
+                    : 'border-[#39291f]/20 focus:border-tan'
+                  }`}
+                placeholder="Contoh: Adit"
+              />
+            </label>
+            {showNameError && (
+              <p className="mt-1.5 text-xs font-normal text-red-600">
+                {check.error}
+              </p>
+            )}
+          </div>
 
           <label className="text-sm font-medium">
             Tipe pesanan
@@ -66,8 +95,8 @@ function CheckoutForm({
             <label
               key={value}
               className={`cursor-pointer rounded-lg border p-4 transition ${payment === value
-                  ? 'border-tan bg-tan/5'
-                  : 'border-[#39291f]/15 bg-white'
+                ? 'border-tan bg-tan/5'
+                : 'border-[#39291f]/15 bg-white'
                 }`}
             >
               <input
