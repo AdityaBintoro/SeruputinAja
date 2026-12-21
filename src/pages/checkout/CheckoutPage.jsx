@@ -2,11 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import CheckoutForm from './CheckoutForm'
 import OrderSummarySidebar from './OrderSummarySidebar'
-import OrderSuccessView from './OrderStatusView'
 
 const ORDERS_API_URL = 'http://localhost:3001/api/orders'
 const SNAP_TOKEN_API_URL = 'http://localhost:3001/api/payments/snap-token'
-const VERIFY_PAYMENT_API_URL = 'http://localhost:3001/api/payments/verify'
 
 function getPaymentStatusLabel(status, fallback) {
   if (status === 'paid') return 'Lunas'
@@ -23,9 +21,16 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
   const [payment, setPayment] = useState('gateway')
   const [cashConfirmed, setCashConfirmed] = useState(false)
 
-  const [completedOrder, setCompletedOrder] = useState(null)
   const [storageError, setStorageError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const openOrderStatus = (order) => {
+    onClearCart()
+    navigate(`/order-status/${encodeURIComponent(order.id)}`, {
+      replace: true,
+      state: { order },
+    })
+  }
 
   const createOrderInApi = async (orderPayload) => {
     const response = await fetch(ORDERS_API_URL, {
@@ -81,51 +86,18 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
 
     window.snap.pay(result.token, {
       onSuccess: () => {
-        onClearCart()
-        setCompletedOrder({
+        openOrderStatus({
           ...orderObj,
           paymentStatus: 'Menunggu Pembayaran',
           status: 'Menunggu',
         })
-
-        const verifyPayment = async () => {
-          try {
-            const verificationResponse = await fetch(VERIFY_PAYMENT_API_URL, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ orderId: orderObj.id }),
-            })
-            const verification = await verificationResponse.json()
-            if (!verificationResponse.ok || !verification.success) {
-              throw new Error(
-                verification.message || 'Pembayaran berhasil, tetapi statusnya belum terverifikasi.',
-              )
-            }
-
-            setCompletedOrder((current) => current?.id === orderObj.id
-              ? {
-                ...current,
-                paymentStatus: verification.data?.paymentStatus || 'Menunggu Pembayaran',
-                paymentVerificationError: undefined,
-              }
-              : current)
-          } catch (error) {
-            setCompletedOrder((current) => current?.id === orderObj.id
-              ? {
-                ...current,
-                paymentVerificationError:
-                  error.message || 'Pembayaran sedang menunggu verifikasi gateway.',
-              }
-              : current)
-          }
-        }
-
-        verifyPayment()
       },
       onPending: () => {
-        setStorageError(
-          'Pembayaran masih pending. Selesaikan instruksi lalu tunggu konfirmasi server.',
-        )
+        openOrderStatus({
+          ...orderObj,
+          paymentStatus: 'Menunggu Pembayaran',
+          status: 'Menunggu',
+        })
       },
       onError: () => {
         setStorageError('Pembayaran gagal diproses di Midtrans.')
@@ -185,18 +157,13 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
     try {
       setIsSubmitting(true)
       const savedOrder = await createOrderInApi(cashOrder)
-      onClearCart()
       setCashConfirmed(false)
-      setCompletedOrder(savedOrder)
+      openOrderStatus(savedOrder)
     } catch (err) {
       setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  if (completedOrder) {
-    return <OrderSuccessView order={completedOrder} />
   }
 
   if (cartItems.length === 0) {

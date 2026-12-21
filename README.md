@@ -41,7 +41,7 @@ Express berjalan di `http://localhost:3001`, sedangkan frontend Vite meneruskan 
 
 ### Pembayaran Midtrans Sandbox
 
-Atur `MIDTRANS_SERVER_KEY` untuk server Express dan `VITE_MIDTRANS_CLIENT_KEY` untuk frontend di file `.env` sebelum menjalankan aplikasi. Jangan bagikan atau commit nilai key tersebut. Atur URL notifikasi Midtrans ke endpoint backend `/api/payments/notification`; setelah pelanggan berhasil membayar, halaman status memverifikasi transaksi dan antrean staff menampilkan pembayaran sebagai lunas.
+Atur `MIDTRANS_SERVER_KEY` untuk server Express dan `VITE_MIDTRANS_CLIENT_KEY` untuk frontend di file `.env` sebelum menjalankan aplikasi. Jangan bagikan atau commit nilai key tersebut. Atur URL notifikasi Midtrans ke endpoint backend `/api/payments/notification`; endpoint ini harus dapat diakses dari internet. Untuk pengujian lokal, gunakan tunnel HTTPS karena Midtrans tidak dapat mengirim notifikasi ke `localhost`. Setelah pelanggan berhasil membayar, notifikasi memperbarui status di database dan antrean staff menampilkan pembayaran sebagai lunas.
 
 ## Konsep
 

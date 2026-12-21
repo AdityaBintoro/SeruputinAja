@@ -4,6 +4,10 @@ import { pool } from '../config/db.js'
 
 const router = express.Router()
 
+const isMidtransPaid = (transactionStatus, fraudStatus) =>
+  transactionStatus === 'settlement' ||
+  (transactionStatus === 'capture' && fraudStatus === 'accept')
+
 router.post('/api/payments/snap-token', async (req, res) => {
   try {
     const { orderId, customerName, items = [] } = req.body || {}
@@ -123,10 +127,11 @@ router.post('/api/payments/snap-token', async (req, res) => {
 
 router.post('/api/payments/verify', async (req, res) => {
   try {
-    const { orderId } = req.body || {}
+    const { orderId, orderCode } = req.body || {}
+    const lookupKey = String(orderCode || orderId || '').trim()
     const serverKey = process.env.MIDTRANS_SERVER_KEY
 
-    if (!serverKey || !orderId) {
+    if (!serverKey || !lookupKey) {
       return res.status(400).json({
         success: false,
         message: 'ID pesanan atau Server Key belum tersedia.',
@@ -134,17 +139,28 @@ router.post('/api/payments/verify', async (req, res) => {
     }
 
     const orderResult = await pool.query(
-      'SELECT id, order_code FROM orders WHERE id::text = $1 OR order_code = $1 LIMIT 1',
-      [String(orderId)],
+      `SELECT id, order_code, payment_reference, total, payment_status
+       FROM orders
+       WHERE id::text = $1 OR order_code = $1 OR payment_reference = $1
+       LIMIT 1`,
+      [lookupKey],
     )
     const order = orderResult.rows[0]
     if (!order) {
       return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' })
     }
 
+    const midtransOrderId = String(order.order_code || order.payment_reference || '').trim()
+    if (!midtransOrderId) {
+      return res.status(409).json({
+        success: false,
+        message: 'Transaksi Midtrans belum diinisialisasi untuk pesanan ini.',
+      })
+    }
+
     const auth = Buffer.from(`${serverKey}:`).toString('base64')
     const response = await fetch(
-      `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(order.order_code)}/status`,
+      `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(midtransOrderId)}/status`,
       { headers: { Authorization: `Basic ${auth}` } },
     )
     const transaction = await response.json()
@@ -156,16 +172,13 @@ router.post('/api/payments/verify', async (req, res) => {
       })
     }
 
-    const isPaid =
-      transaction.transaction_status === 'settlement' ||
-      (transaction.transaction_status === 'capture' && transaction.fraud_status === 'accept')
+    const paid = isMidtransPaid(
+      transaction.transaction_status,
+      transaction.fraud_status,
+    )
 
-    if (isPaid) {
-      const expectedAmount = await pool.query(
-        'SELECT total FROM orders WHERE id = $1',
-        [order.id],
-      )
-      if (Number(transaction.gross_amount) !== Number(expectedAmount.rows[0]?.total)) {
+    if (paid) {
+      if (Math.round(Number(transaction.gross_amount)) !== Math.round(Number(order.total))) {
         return res.status(400).json({
           success: false,
           message: 'Nominal pembayaran tidak sesuai dengan total pesanan.',
@@ -175,16 +188,21 @@ router.post('/api/payments/verify', async (req, res) => {
       await pool.query(
         `UPDATE orders
          SET payment_status = 'paid',
+             order_code = COALESCE(order_code, $2),
+             payment_reference = COALESCE(payment_reference, $2),
              paid_at = COALESCE(paid_at, NOW())
          WHERE id = $1 AND payment_status <> 'paid'`,
-        [order.id],
+        [order.id, midtransOrderId],
       )
     }
 
     return res.json({
       success: true,
       data: {
-        paymentStatus: isPaid ? 'Lunas' : 'Menunggu Pembayaran',
+        id: order.id,
+        orderCode: midtransOrderId,
+        paymentStatus: paid || order.payment_status === 'paid' ? 'Lunas' : 'Menunggu Pembayaran',
+        transactionStatus: transaction.transaction_status,
       },
     })
   } catch (err) {
@@ -221,35 +239,36 @@ router.post('/api/payments/notification', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Signature tidak valid' })
     }
 
-    const isPaid =
-      transaction_status === 'settlement' ||
-      (transaction_status === 'capture' && fraud_status === 'accept')
-
     const orderResult = await pool.query(
-      'SELECT total FROM orders WHERE order_code = $1 LIMIT 1',
-      [order_id],
+      `SELECT id, total, payment_status
+       FROM orders
+       WHERE order_code = $1 OR payment_reference = $1
+       LIMIT 1`,
+      [String(order_id).trim()],
     )
     if (orderResult.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' })
     }
-    if (Number(orderResult.rows[0].total) !== Number(gross_amount)) {
+
+    const order = orderResult.rows[0]
+    if (Math.round(Number(order.total)) !== Math.round(Number(gross_amount))) {
       return res.status(400).json({ success: false, message: 'Nominal pembayaran tidak sesuai.' })
     }
 
-    if (isPaid) {
+    if (isMidtransPaid(transaction_status, fraud_status)) {
       await pool.query(
         `UPDATE orders
          SET payment_status = 'paid',
              paid_at = COALESCE(paid_at, NOW())
-         WHERE order_code = $1 AND payment_status <> 'paid'`,
-        [order_id],
+         WHERE id = $1 AND payment_status <> 'paid'`,
+        [order.id],
       )
     } else if (['expire', 'cancel', 'deny'].includes(transaction_status)) {
       await pool.query(
         `UPDATE orders
          SET payment_status = $2
-         WHERE order_code = $1 AND payment_status <> 'paid'`,
-        [order_id, transaction_status],
+         WHERE id = $1 AND payment_status <> 'paid'`,
+        [order.id, transaction_status],
       )
     }
 

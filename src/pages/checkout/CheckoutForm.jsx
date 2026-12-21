@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { validateCustomerName } from '../../utils/orderValidation'
 
 const PAYMENT_OPTIONS = [
-  ['gateway', 'Payment Gateway', 'QRIS, E-Wallet, atau Virtual Account'],
+  ['gateway', 'Payment Gateway', 'QRIS'],
   ['cash', 'Bayar di Kasir', 'Tunai langsung saat pemesanan'],
 ]
 

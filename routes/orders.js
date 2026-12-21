@@ -95,6 +95,7 @@ router.get('/api/orders', async (req, res) => {
       SET status = 'Dibatalkan'
       WHERE status = 'Menunggu'
         AND payment_status <> 'paid'
+        AND payment_method <> 'payment_gateway'
         AND created_at <= NOW() - INTERVAL '15 minutes'
     `)
 
@@ -125,6 +126,33 @@ router.get('/api/orders', async (req, res) => {
   } catch (err) {
     console.error('Gagal mengambil daftar pesanan:', err)
     return res.status(500).json({ success: false, message: 'Gagal mengambil data pesanan.' })
+  }
+})
+
+router.get('/api/orders/:id', async (req, res) => {
+  try {
+    const orderKey = String(req.params.id).trim()
+    const result = await pool.query(
+      `SELECT *
+       FROM orders
+       WHERE id::text = $1 OR order_code = $1 OR payment_reference = $1
+       LIMIT 1`,
+      [orderKey],
+    )
+    const order = result.rows[0]
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Pesanan tidak ditemukan.' })
+    }
+
+    const itemsByOrder = await getOrderItems([order.id])
+    return res.json({
+      success: true,
+      data: formatOrder(order, itemsByOrder.get(String(order.id)) || []),
+    })
+  } catch (err) {
+    console.error('Gagal mengambil detail pesanan:', err)
+    return res.status(500).json({ success: false, message: 'Gagal mengambil detail pesanan.' })
   }
 })
 

@@ -5,6 +5,7 @@ import Header from './components/header'
 import Main from './components/main'
 import { useCart } from './hooks/useCart'
 import CheckoutPage from './pages/checkout/CheckoutPage'
+import OrderStatusView from './pages/checkout/OrderStatusView'
 import StaffLoginPage from './pages/login/StaffLoginPage'
 import StaffPage from './pages/Staff_operasional/StaffPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -24,8 +25,8 @@ function AppLayout({
     pathname === '/Staff_operasional' ||
     pathname.startsWith('/Staff_operasional/')
   const isLoginPage = pathname === '/login-staff-seruputin'
-  const isOrderStatusPage =
-    pathname === '/checkout' || pathname.startsWith('/checkout/');
+  const isOrderStatusPage = pathname === '/checkout' || pathname.startsWith('/checkout/')
+    || pathname.startsWith('/order-status/')
 
   const showHeader = !isStaffPage && !isLoginPage && !isOrderStatusPage;
 
@@ -54,6 +55,7 @@ function AppLayout({
             />
           }
         />
+        <Route path="/order-status/:orderId" element={<OrderStatusView />} />
         <Route path="/login-staff-seruputin" element={<StaffLoginPage />} />
         <Route
           path="/Staff_operasional/*"
@@ -64,7 +66,7 @@ function AppLayout({
           }
         />
       </Routes>
-      {!isStaffPage && !isLoginPage && <Footer />}
+      {!isStaffPage && !isLoginPage && !isOrderStatusPage && <Footer />}
     </div>
   )
 }
