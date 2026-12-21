@@ -22,7 +22,7 @@ function normalizePaymentStatus(rawStatus, paymentMethod) {
   if (val === 'paid' || val === 'lunas') return 'paid'
   if (val === 'pending' || val === 'menunggu pembayaran') return 'pending'
   if (val === 'failed' || val === 'gagal') return 'failed'
-  if (val === 'expired' || val === 'kadaluarsa') return 'expired'
+  if (val === 'expired' || val === 'expire' || val === 'kadaluarsa') return 'expired'
   if (val === 'unpaid' || val.includes('belum bayar')) return 'unpaid'
   return paymentMethod === 'payment_gateway' ? 'pending' : 'unpaid'
 }
@@ -32,6 +32,7 @@ function formatPaymentStatus(status) {
   if (status === 'pending') return 'Menunggu Pembayaran'
   if (status === 'failed') return 'Gagal'
   if (status === 'expired') return 'Kedaluwarsa'
+  if (status === 'expire') return 'Kedaluwarsa'
   return 'Belum Bayar (Kasir)'
 }
 
@@ -41,6 +42,7 @@ function formatOrder(order, items = [], extra = {}) {
     ...extra,
     id: order.id,
     orderCode: order.order_code,
+    invoiceId: order.order_code,
     queueNumber: order.queue_number ?? order.id,
     customerName: order.customer_name || 'Pelanggan',
     paymentMethod: order.payment_method === 'payment_gateway'
@@ -48,6 +50,7 @@ function formatOrder(order, items = [], extra = {}) {
       : 'Bayar di Kasir',
     paymentStatus: formatPaymentStatus(order.payment_status),
     total: Number(order.total),
+    paidAt: order.paid_at,
     createdAt: order.created_at
       ? new Date(order.created_at).toLocaleTimeString('id-ID', {
         hour: '2-digit',
@@ -168,9 +171,9 @@ router.post('/api/orders', async (req, res) => {
     const orderInsert = await client.query(
       `INSERT INTO orders (
          order_code, customer_name, status, total,
-         payment_method, payment_status, paid_at
+         payment_method, payment_status, paid_at, notes, fulfillment
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
       [
         finalOrderCode,
@@ -180,6 +183,8 @@ router.post('/api/orders', async (req, res) => {
         dbPaymentMethod,
         dbPaymentStatus,
         dbPaymentStatus === 'paid' ? new Date() : null,
+        String(notes || '').trim(),
+        String(fulfillment || 'dine-in').trim(),
       ]
     )
 

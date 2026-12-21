@@ -11,6 +11,8 @@ Aplikasi ini berjalan langsung di browser dengan penyimpanan lokal untuk mencata
 - **Katalog & Pemesanan Pelanggan:** Menampilkan daftar menu lengkap dengan pencarian, keranjang belanja interaktif, dan halaman checkout.
 - **Manajemen Antrean Kasir:** Memantau pesanan masuk secara real-time, konfirmasi status pembayaran, serta memperbarui status penyajian hingga selesai.
 - **Buat Pesanan Manual:** Memudahkan kasir mencatat pesanan langsung di tempat dengan opsi tipe pesanan (Dine In / Take Away) dan metode pembayaran (Tunai / QRIS).
+- **Pembayaran QRIS Midtrans:** Kasir dapat membuat pesanan QRIS melalui Midtrans Snap; status pesanan diperbarui setelah pembayaran terverifikasi.
+- **Cetak Struk Thermal:** Struk dapat ditampilkan, dicetak ke printer thermal/PDF, atau diunduh sebagai file teks untuk pesanan tunai dan payment gateway.
 - **Daftar Menu Operasional:** Tampilan katalog cepat untuk membantu kasir mengecek ketersediaan dan harga menu saat melayani pelanggan.
 - **Riwayat & Rekap Penjualan:** Mencatat seluruh transaksi yang telah selesai beserta total penjualan harian yang terakumulasi.
 - **Sinkronisasi Penyimpanan Lokal:** Data pesanan tersimpan otomatis di `localStorage` dan tersinkronisasi secara langsung antar-tab/halaman.
@@ -36,6 +38,10 @@ npm run dev
 ```
 
 Express berjalan di `http://localhost:3001`, sedangkan frontend Vite meneruskan request `/api` ke Express.
+
+### Pembayaran Midtrans Sandbox
+
+Atur `MIDTRANS_SERVER_KEY` untuk server Express dan `VITE_MIDTRANS_CLIENT_KEY` untuk frontend di file `.env` sebelum menjalankan aplikasi. Jangan bagikan atau commit nilai key tersebut. Atur URL notifikasi Midtrans ke endpoint backend `/api/payments/notification`; setelah pelanggan berhasil membayar, halaman status memverifikasi transaksi dan antrean staff menampilkan pembayaran sebagai lunas.
 
 ## Konsep
 

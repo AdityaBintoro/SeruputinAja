@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import CheckoutForm from './CheckoutForm'
 import OrderSummarySidebar from './OrderSummarySidebar'
-import PaymentGatewayModal from './PaymentGatewayModal'
 import OrderSuccessView from './OrderStatusView'
 
 const ORDERS_API_URL = 'http://localhost:3001/api/orders'
+const SNAP_TOKEN_API_URL = 'http://localhost:3001/api/payments/snap-token'
+const VERIFY_PAYMENT_API_URL = 'http://localhost:3001/api/payments/verify'
 
 function getPaymentStatusLabel(status, fallback) {
   if (status === 'paid') return 'Lunas'
@@ -22,7 +23,6 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
   const [payment, setPayment] = useState('gateway')
   const [cashConfirmed, setCashConfirmed] = useState(false)
 
-  const [pendingOrder, setPendingOrder] = useState(null)
   const [completedOrder, setCompletedOrder] = useState(null)
   const [storageError, setStorageError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -55,15 +55,82 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
     }
   }
 
-  const confirmOrderPayment = async (orderId) => {
-    const response = await fetch(`${ORDERS_API_URL}/${encodeURIComponent(orderId)}/pay`, {
-      method: 'PATCH',
+  const openSnapPayment = async (orderObj) => {
+    const response = await fetch(SNAP_TOKEN_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: orderObj.id,
+        customerName: orderObj.customerName,
+        items: orderObj.items,
+      }),
     })
-    const result = await response.json()
 
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || 'Status pembayaran gagal diperbarui.')
+    const result = await response.json()
+    if (!response.ok || !result.token) {
+      throw new Error(result.message || 'Gagal membuat token Snap Midtrans.')
     }
+
+    if (!window.snap || typeof window.snap.pay !== 'function') {
+      if (result.redirectUrl) {
+        window.location.assign(result.redirectUrl)
+        return
+      }
+      throw new Error('Snap.js belum termuat. Coba refresh halaman.')
+    }
+
+    window.snap.pay(result.token, {
+      onSuccess: () => {
+        onClearCart()
+        setCompletedOrder({
+          ...orderObj,
+          paymentStatus: 'Menunggu Pembayaran',
+          status: 'Menunggu',
+        })
+
+        const verifyPayment = async () => {
+          try {
+            const verificationResponse = await fetch(VERIFY_PAYMENT_API_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ orderId: orderObj.id }),
+            })
+            const verification = await verificationResponse.json()
+            if (!verificationResponse.ok || !verification.success) {
+              throw new Error(
+                verification.message || 'Pembayaran berhasil, tetapi statusnya belum terverifikasi.',
+              )
+            }
+
+            setCompletedOrder((current) => current?.id === orderObj.id
+              ? {
+                ...current,
+                paymentStatus: verification.data?.paymentStatus || 'Menunggu Pembayaran',
+                paymentVerificationError: undefined,
+              }
+              : current)
+          } catch (error) {
+            setCompletedOrder((current) => current?.id === orderObj.id
+              ? {
+                ...current,
+                paymentVerificationError:
+                  error.message || 'Pembayaran sedang menunggu verifikasi gateway.',
+              }
+              : current)
+          }
+        }
+
+        verifyPayment()
+      },
+      onPending: () => {
+        setStorageError(
+          'Pembayaran masih pending. Selesaikan instruksi lalu tunggu konfirmasi server.',
+        )
+      },
+      onError: () => {
+        setStorageError('Pembayaran gagal diproses di Midtrans.')
+      }
+    })
   }
 
   const handleSubmit = async (event) => {
@@ -100,9 +167,9 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
       try {
         setIsSubmitting(true)
         const savedOrder = await createOrderInApi(orderToPay)
-        setPendingOrder(savedOrder)
+        await openSnapPayment(savedOrder)
       } catch (err) {
-        setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
+        setStorageError(err.message || 'Gagal memulai pembayaran Midtrans.')
       } finally {
         setIsSubmitting(false)
       }
@@ -118,7 +185,7 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
     try {
       setIsSubmitting(true)
       const savedOrder = await createOrderInApi(cashOrder)
-      onClearCart() 
+      onClearCart()
       setCashConfirmed(false)
       setCompletedOrder(savedOrder)
     } catch (err) {
@@ -126,39 +193,6 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  const handlePaymentSuccess = async () => {
-    if (!pendingOrder) return
-
-    try {
-      setIsSubmitting(true)
-      setStorageError('')
-      await confirmOrderPayment(pendingOrder.id)
-      onClearCart()
-      setPendingOrder(null)
-      setCompletedOrder({
-        ...pendingOrder,
-        paymentStatus: 'Lunas',
-        status: 'Menunggu',
-      })
-    } catch (err) {
-      setStorageError(err.message || 'Pesanan gagal dikirim ke server Express.')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  if (pendingOrder) {
-    return (
-      <PaymentGatewayModal
-        order={pendingOrder}
-        onConfirmPaid={handlePaymentSuccess}
-        onCancel={() => setPendingOrder(null)}
-        errorMessage={storageError}
-        isSubmitting={isSubmitting}
-      />
-    )
   }
 
   if (completedOrder) {

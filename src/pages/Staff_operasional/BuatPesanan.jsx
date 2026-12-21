@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { formatRupiah } from '../../utils/formatCurrency'
 import { validateCustomerName } from '../../utils/orderValidation'
+import ThermalReceipt from '../checkout/ThermalReceipt'
 
 const MENU_API_URL = 'http://localhost:3001/api/menu'
 const ORDERS_API_URL = 'http://localhost:3001/api/orders'
+const SNAP_TOKEN_API_URL = 'http://localhost:3001/api/payments/snap-token'
+const VERIFY_PAYMENT_API_URL = 'http://localhost:3001/api/payments/verify'
 
 const normalizeMenuList = (payload) => {
   if (Array.isArray(payload)) return payload
@@ -26,7 +29,7 @@ function BuatPesanan() {
   const [menuSearch, setMenuSearch] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-
+  const [receiptOrder, setReceiptOrder] = useState(null)
   const [category, setCategory] = useState('Semua')
 
   const [touched, setTouched] = useState(false)
@@ -119,6 +122,7 @@ function BuatPesanan() {
       return
     }
 
+    const isQris = paymentMethod === 'QRIS'
     const order = {
       customerName: customerName.trim(),
       fulfillment,
@@ -139,7 +143,11 @@ function BuatPesanan() {
         cashTendered: cashAmount,
         changeDue: cashAmount - total,
       }),
-      paymentStatus: isPaid ? 'Lunas' : 'Belum Bayar (Kasir)',
+      paymentStatus: isQris
+        ? 'Menunggu Pembayaran'
+        : isPaid
+          ? 'Lunas'
+          : 'Belum Bayar (Kasir)',
       status: 'Menunggu',
     }
 
@@ -159,7 +167,75 @@ function BuatPesanan() {
       }
 
       const finalOrder = result?.data ?? result?.order ?? order
-      navigate('/Staff_operasional', { state: { createdOrderId: finalOrder.id } })
+
+      if (isQris) {
+        const snapResponse = await fetch(SNAP_TOKEN_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderId: finalOrder.id,
+            customerName: finalOrder.customerName,
+            items: finalOrder.items,
+          }),
+        })
+        const snapResult = await snapResponse.json().catch(() => ({}))
+        if (!snapResponse.ok || !snapResult.token) {
+          throw new Error(snapResult.message || 'Gagal membuka gateway QRIS.')
+        }
+        if (!window.snap || typeof window.snap.pay !== 'function') {
+          if (snapResult.redirectUrl) {
+            window.location.assign(snapResult.redirectUrl)
+            return
+          }
+          throw new Error('Snap.js belum termuat. Coba refresh halaman.')
+        }
+
+        window.snap.pay(snapResult.token, {
+          onSuccess: async () => {
+            const paidOrder = {
+              ...finalOrder,
+              paymentMethod: 'Payment Gateway',
+              paymentStatus: 'Lunas',
+            }
+            setReceiptOrder(paidOrder)
+
+            try {
+              const verifyResponse = await fetch(VERIFY_PAYMENT_API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId: finalOrder.id }),
+              })
+              const verifyResult = await verifyResponse.json().catch(() => ({}))
+              if (verifyResponse.ok && verifyResult.success) {
+                setReceiptOrder((current) => ({
+                  ...current,
+                  paymentStatus: verifyResult.data?.paymentStatus || 'Lunas',
+                }))
+              }
+            } catch {
+              // Midtrans dapat memperbarui status melalui notifikasi webhook.
+            }
+          },
+          onPending: () => {
+            setError('Pembayaran masih menunggu konfirmasi Midtrans.')
+          },
+          onError: () => {
+            setError('Pembayaran QRIS gagal diproses.')
+          },
+        })
+        return
+      }
+
+      if (isPaid) {
+        setReceiptOrder({
+          ...finalOrder,
+          source: 'kasir',
+          paidAmount: cashAmount,
+          changeAmount: Math.max(0, cashAmount - total),
+        })
+      } else {
+        navigate('/Staff_operasional', { state: { createdOrderId: finalOrder.id } })
+      }
     } catch (err) {
       setError(
         err?.message ||
@@ -179,6 +255,7 @@ function BuatPesanan() {
   }
 
   return (
+    <>
     <main className="flex-1 bg-[#f5efe6] px-4 py-6 text-[#39291f] md:px-6 md:py-8">
   <div className="mx-auto max-w-6xl">
     <div className="mb-4">
@@ -363,17 +440,6 @@ function BuatPesanan() {
             </select>
           </label>
 
-          {paymentMethod === 'QRIS' && (
-            <div className="rounded-lg border border-[#39291f]/15 bg-[#f5efe6] p-3 text-center">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-tan">Pembayaran QRIS</p>
-              <div className="mx-auto mt-2 flex h-28 w-28 items-center justify-center rounded-lg border border-dashed border-[#39291f]/30 bg-white p-2 text-xs text-[#665547]">
-                <span>Scan QRIS Kedai</span>
-              </div>
-              <p className="mt-2 text-sm font-bold text-[#39291f]">{formatRupiah(total)}</p>
-              <p className="mt-0.5 text-[11px] text-[#665547]">Pastikan dana sudah masuk sebelum centang lunas.</p>
-            </div>
-          )}
-
           {paymentMethod === 'Tunai di Kasir' && (
             <div className="rounded-lg border border-[#39291f]/15 bg-[#f5efe6] p-3">
               <label htmlFor="cash-received" className="block text-sm font-medium">
@@ -404,15 +470,17 @@ function BuatPesanan() {
             </div>
           )}
 
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={isPaid}
-              onChange={(e) => setIsPaid(e.target.checked)}
-              className="accent-[#8b5e3c]"
-            />
-            Pembayaran sudah diterima
-          </label>
+          {paymentMethod !== 'QRIS' && (
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isPaid}
+                onChange={(e) => setIsPaid(e.target.checked)}
+                className="accent-[#8b5e3c]"
+              />
+              Pembayaran sudah diterima
+            </label>
+          )}
 
           <div className="flex justify-between border-t border-[#39291f]/10 pt-3 font-bold">
             <span>Total</span>
@@ -430,12 +498,36 @@ function BuatPesanan() {
           disabled={selectedItems.length === 0 || isSubmitting || !check.valid}
           className="mt-3.5 w-full rounded-lg bg-[#39291f] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#574233] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSubmitting ? 'Menyimpan...' : 'Simpan ke Antrean'}
+          {isSubmitting ? 'Menyimpan...' : paymentMethod === 'QRIS' ? 'Simpan & Bayar QRIS' : 'Simpan ke Antrean'}
         </button>
       </aside>
     </form>
   </div>
 </main>
+    {receiptOrder && (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+        <div className="w-full max-w-sm rounded-xl bg-[#f5efe6] p-4">
+          <ThermalReceipt
+            order={{
+              ...receiptOrder,
+              fulfillment: receiptOrder.fulfillment,
+              paymentMethod: receiptOrder.paymentMethod || 'Tunai',
+              total: Number(receiptOrder.total || 0),
+              items: receiptOrder.items || selectedItems,
+            }}
+            options={{
+              storeName: 'SERUPUTINAJA',
+              storeAddress: 'Jl. Asoka No. 12, Bekasi',
+            }}
+            onClose={() => {
+              setReceiptOrder(null)
+              navigate('/Staff_operasional', { state: { createdOrderId: receiptOrder.id } })
+            }}
+          />
+        </div>
+      </div>
+    )}
+    </>
   )
 }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { formatRupiah } from '../../utils/formatCurrency'
 import CashPaymentModal from './CashPaymentModal'
+import ThermalReceipt from '../checkout/ThermalReceipt'
 
 const API_BASE = 'http://localhost:3001/api/orders'
 const STATUS_TABS = ['Semua', 'Menunggu', 'Sedang Diramu', 'Siap Diambil', 'Selesai']
@@ -49,6 +50,7 @@ function Antrean() {
   const [cashReceived, setCashReceived] = useState('')
   const [submittingPay, setSubmittingPay] = useState(false)
   const [cashPaymentError, setCashPaymentError] = useState('')
+  const [receiptOrder, setReceiptOrder] = useState(null)
 
   const isFetchingRef = useRef(false)
 
@@ -190,6 +192,12 @@ function Antrean() {
       replaceOrderInState({
         ...result.data,
         paymentStatus: result.data?.paymentStatus || 'Lunas',
+      })
+      setReceiptOrder({
+        ...result.data,
+        source: 'kasir',
+        paidAmount: received,
+        changeAmount: received - total,
       })
       setCashModalOrder(null)
       setCashReceived('')
@@ -369,15 +377,26 @@ function Antrean() {
                       </p>
                     </div>
 
-                    {action && (
-                      <button
-                        type="button"
-                        onClick={() => handleAction(order)}
-                        className="rounded-xl bg-[#39291f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#574233]"
-                      >
-                        {action.label}
-                      </button>
-                    )}
+                    <div className="flex gap-2">
+                      {isPaid && (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptOrder({ ...order, source: 'kasir' })}
+                          className="rounded-xl border border-[#39291f]/15 px-3 py-2.5 text-xs font-semibold text-[#39291f] transition hover:bg-[#f5efe6]"
+                        >
+                          Cetak Struk
+                        </button>
+                      )}
+                      {action && (
+                        <button
+                          type="button"
+                          onClick={() => handleAction(order)}
+                          className="rounded-xl bg-[#39291f] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#574233]"
+                        >
+                          {action.label}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               )
@@ -398,6 +417,20 @@ function Antrean() {
         onClose={closeCashModal}
         onConfirm={handleConfirmCashPayment}
       />
+      {receiptOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-xl bg-[#f5efe6] p-4">
+            <ThermalReceipt
+              order={receiptOrder}
+              options={{
+                storeName: 'SERUPUTINAJA',
+                storeAddress: 'Jl. Asoka No. 12, Bekasi',
+              }}
+              onClose={() => setReceiptOrder(null)}
+            />
+          </div>
+        </div>
+      )}
     </main>
   )
 }

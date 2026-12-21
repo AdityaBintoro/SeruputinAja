@@ -3,6 +3,7 @@ import cors from 'cors'
 import authRouter from './routes/auth.js'
 import orderRouter from './routes/orders.js'
 import menuRouter from './routes/menu.js'
+import paymentRouter from './routes/payments.js'
 import { pool } from './config/db.js' 
 
 const app = express()
@@ -13,7 +14,7 @@ app.use(express.json())
 app.use(authRouter)
 app.use(orderRouter)
 app.use(menuRouter)
-
+app.use(paymentRouter)
 async function testDbConnection() {
   try {
     await pool.query('SELECT NOW()')
