@@ -4,7 +4,7 @@ import ThermalReceipt from './ThermalReceipt.jsx'
 
 const ORDERS_API_URL = 'http://localhost:3001/api/orders'
 const VERIFY_PAYMENT_API_URL = 'http://localhost:3001/api/payments/verify'
-const LAST_ORDER_STORAGE_KEY = 'serupu tinaja_last_order'
+const LAST_ORDER_STORAGE_KEY = 'seruputinaja_last_order'
 
 function OrderStatusView({ order }) {
   const navigate = useNavigate()
@@ -17,7 +17,12 @@ function OrderStatusView({ order }) {
       const saved = sessionStorage.getItem(LAST_ORDER_STORAGE_KEY)
       const parsed = saved ? JSON.parse(saved) : null
       return parsed &&
-        (String(parsed.id) === String(orderId) || String(parsed.orderCode) === String(orderId))
+        (
+          String(parsed.id) === String(orderId) ||
+          String(parsed.orderCode) === String(orderId) ||
+          String(parsed.tracking_code) === String(orderId) ||
+          String(parsed.trackingCode) === String(orderId)
+        )
         ? parsed
         : null
     } catch {

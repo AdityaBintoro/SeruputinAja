@@ -4,9 +4,40 @@ import { pool } from '../config/db.js'
 
 const router = express.Router()
 
-const isMidtransPaid = (transactionStatus, fraudStatus) =>
-  transactionStatus === 'settlement' ||
-  (transactionStatus === 'capture' && fraudStatus === 'accept')
+const IS_PRODUCTION = process.env.MIDTRANS_IS_PRODUCTION === 'true'
+const MIDTRANS_API_BASE_URL = IS_PRODUCTION
+  ? 'https://api.midtrans.com'
+  : 'https://api.sandbox.midtrans.com'
+  
+const MIDTRANS_SNAP_URL = IS_PRODUCTION
+  ? 'https://app.midtrans.com/snap/v1/transactions'
+  : 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+
+const isMidtransPaid = (transactionStatus, fraudStatus) => {
+  const tx = String(transactionStatus || '').toLowerCase()
+  const fraud = String(fraudStatus || '').toLowerCase()
+  if (tx === 'settlement') return true
+  if (tx === 'capture') return fraud === 'accept' || fraud === ''
+  return false
+}
+
+const mapMidtransPaymentStatus = (transactionStatus, fraudStatus, currentDbStatus) => {
+  if (currentDbStatus === 'paid' || isMidtransPaid(transactionStatus, fraudStatus)) {
+    return 'Lunas'
+  }
+  const tx = String(transactionStatus || '').toLowerCase()
+  if (['expire', 'expired', 'cancel', 'deny', 'failure', 'failed'].includes(tx)) {
+    return 'Kedaluwarsa'
+  }
+  return 'Menunggu Pembayaran'
+}
+
+const isValidSignature = (received, expected) => {
+  const a = Buffer.from(String(received || ''), 'utf8')
+  const b = Buffer.from(String(expected || ''), 'utf8')
+  if (a.length === 0 || a.length !== b.length) return false
+  return crypto.timingSafeEqual(a, b)
+}
 
 router.post('/api/payments/snap-token', async (req, res) => {
   try {
@@ -81,7 +112,7 @@ router.post('/api/payments/snap-token', async (req, res) => {
     let data
     try {
       const auth = Buffer.from(`${serverKey}:`).toString('base64')
-      response = await fetch('https://app.sandbox.midtrans.com/snap/v1/transactions', {
+      response = await fetch(MIDTRANS_SNAP_URL, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -90,7 +121,7 @@ router.post('/api/payments/snap-token', async (req, res) => {
         body: JSON.stringify(payload),
         signal: controller.signal,
       })
-      data = await response.json()
+      data = await response.json().catch(() => ({}))
     } finally {
       clearTimeout(timeoutId)
     }
@@ -158,12 +189,24 @@ router.post('/api/payments/verify', async (req, res) => {
       })
     }
 
-    const auth = Buffer.from(`${serverKey}:`).toString('base64')
-    const response = await fetch(
-      `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(midtransOrderId)}/status`,
-      { headers: { Authorization: `Basic ${auth}` } },
-    )
-    const transaction = await response.json()
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 10000)
+
+    let response
+    let transaction
+    try {
+      const auth = Buffer.from(`${serverKey}:`).toString('base64')
+      response = await fetch(
+        `${MIDTRANS_API_BASE_URL}/v2/${encodeURIComponent(midtransOrderId)}/status`,
+        {
+          headers: { Authorization: `Basic ${auth}` },
+          signal: controller.signal,
+        },
+      )
+      transaction = await response.json().catch(() => ({}))
+    } finally {
+      clearTimeout(timeoutId)
+    }
 
     if (!response.ok) {
       return res.status(502).json({
@@ -201,11 +244,18 @@ router.post('/api/payments/verify', async (req, res) => {
       data: {
         id: order.id,
         orderCode: midtransOrderId,
-        paymentStatus: paid || order.payment_status === 'paid' ? 'Lunas' : 'Menunggu Pembayaran',
+        paymentStatus: mapMidtransPaymentStatus(
+          transaction.transaction_status,
+          transaction.fraud_status,
+          order.payment_status,
+        ),
         transactionStatus: transaction.transaction_status,
       },
     })
   } catch (err) {
+    if (err?.name === 'AbortError') {
+      return res.status(504).json({ success: false, message: 'Timeout memverifikasi ke Midtrans.' })
+    }
     console.error('Gagal memverifikasi pembayaran Midtrans:', err)
     return res.status(500).json({
       success: false,
@@ -235,7 +285,7 @@ router.post('/api/payments/notification', async (req, res) => {
       .update(`${order_id}${status_code}${gross_amount}${serverKey}`)
       .digest('hex')
 
-    if (signature_key !== expectedSignature) {
+    if (!isValidSignature(signature_key, expectedSignature)) {
       return res.status(401).json({ success: false, message: 'Signature tidak valid' })
     }
 
@@ -255,7 +305,8 @@ router.post('/api/payments/notification', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Nominal pembayaran tidak sesuai.' })
     }
 
-    if (isMidtransPaid(transaction_status, fraud_status)) {
+    const tx = String(transaction_status || '').toLowerCase()
+    if (isMidtransPaid(tx, fraud_status)) {
       await pool.query(
         `UPDATE orders
          SET payment_status = 'paid',
@@ -263,12 +314,12 @@ router.post('/api/payments/notification', async (req, res) => {
          WHERE id = $1 AND payment_status <> 'paid'`,
         [order.id],
       )
-    } else if (['expire', 'cancel', 'deny'].includes(transaction_status)) {
+    } else if (['expire', 'expired', 'cancel', 'deny'].includes(tx)) {
       await pool.query(
         `UPDATE orders
          SET payment_status = $2
          WHERE id = $1 AND payment_status <> 'paid'`,
-        [order.id, transaction_status],
+        [order.id, tx],
       )
     }
 

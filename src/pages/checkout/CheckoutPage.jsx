@@ -23,10 +23,10 @@ function CheckoutPage({ cartItems, cartTotal, onClearCart }) {
 
   const [storageError, setStorageError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-
   const openOrderStatus = (order) => {
+    const code = order.tracking_code || order.id
     onClearCart()
-    navigate(`/order-status/${encodeURIComponent(order.id)}`, {
+    navigate(`/order-status/${encodeURIComponent(code)}`, {
       replace: true,
       state: { order },
     })

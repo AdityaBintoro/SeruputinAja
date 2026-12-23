@@ -1,7 +1,17 @@
- import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router';
 import heroImg from '../assets/img/hero.jpg';
 import { formatRupiah } from '../utils/formatCurrency';
+
+const normalizeList = (payload) => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.items)) return payload.items;
+  return [];
+};
+
+const getItemCategory = (item) =>
+  String(item?.category_name ?? item?.category ?? '').trim();
 
 function resolveMenuImage(image) {
   if (!image || typeof image !== 'string' || !image.trim()) {
@@ -21,7 +31,49 @@ function Main({ onAddItem }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [category, setCategory] = useState('Semua');
-  const categories = ['Semua', 'Kopi', 'Non-Kopi', 'Camilan'];
+  const [apiCategories, setApiCategories] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchCategories() {
+      try {
+        const res = await fetch('/api/categories');
+        if (!res.ok) throw new Error('Gagal memuat kategori');
+        const data = await res.json();
+        const names = normalizeList(data)
+          .map((c) => String(c?.name ?? '').trim())
+          .filter(Boolean);
+
+        if (active) {
+          setApiCategories(Array.from(new Set(names)));
+        }
+      } catch {
+        if (active) {
+          setApiCategories([]);
+        }
+      }
+    }
+
+    fetchCategories();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const categories = useMemo(() => {
+    if (apiCategories.length > 0) {
+      return ['Semua', ...apiCategories];
+    }
+    const fromMenu = menuItems.map(getItemCategory).filter(Boolean);
+    return ['Semua', ...Array.from(new Set(fromMenu))];
+  }, [apiCategories, menuItems]);
+
+  useEffect(() => {
+    if (category !== 'Semua' && !categories.includes(category)) {
+      setCategory('Semua');
+    }
+  }, [categories, category]);
 
   useEffect(() => {
     if (hash === '#menu') {
@@ -42,7 +94,7 @@ function Main({ onAddItem }) {
         }
         const data = await res.json();
         if (active) {
-          setMenuItems(Array.isArray(data) ? data : []);
+          setMenuItems(normalizeList(data));
         }
       } catch (err) {
         if (active) {
@@ -63,8 +115,9 @@ function Main({ onAddItem }) {
 
   const query = search.trim().toLocaleLowerCase('id-ID');
   const filteredMenuItems = menuItems.filter((item) => {
-    const matchesCategory = category === 'Semua' || item.category === category;
-    const matchesSearch = `${item.name} ${item.description ?? ''}`
+    const itemCategory = getItemCategory(item);
+    const matchesCategory = category === 'Semua' || itemCategory === category;
+    const matchesSearch = `${item.name ?? ''} ${item.description ?? ''}`
       .toLocaleLowerCase('id-ID')
       .includes(query);
 

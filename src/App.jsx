@@ -25,8 +25,9 @@ function AppLayout({
     pathname === '/Staff_operasional' ||
     pathname.startsWith('/Staff_operasional/')
   const isLoginPage = pathname === '/login-staff-seruputin'
-  const isOrderStatusPage = pathname === '/checkout' || pathname.startsWith('/checkout/')
-    || pathname.startsWith('/order-status/')
+  const isOrderStatusPage = pathname === '/checkout' || pathname.startsWith('/checkout/') 
+  || pathname.startsWith('/order-status/')
+
 
   const showHeader = !isStaffPage && !isLoginPage && !isOrderStatusPage;
 

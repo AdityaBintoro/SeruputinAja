@@ -1,5 +1,6 @@
 import express from 'express'
 import { pool } from '../config/db.js'
+import crypto from 'node:crypto'
 
 const router = express.Router()
 
@@ -135,7 +136,10 @@ router.get('/api/orders/:id', async (req, res) => {
     const result = await pool.query(
       `SELECT *
        FROM orders
-       WHERE id::text = $1 OR order_code = $1 OR payment_reference = $1
+       WHERE id::text = $1
+          OR order_code = $1
+          OR payment_reference = $1
+          OR tracking_code = $1
        LIMIT 1`,
       [orderKey],
     )
@@ -192,19 +196,21 @@ router.post('/api/orders', async (req, res) => {
   const finalOrderCode =
     order_code || `ORD-${String(Date.now()).slice(-4)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
 
+  const trackingCode = crypto.randomBytes(16).toString('hex')
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
 
     const orderInsert = await client.query(
       `INSERT INTO orders (
-         order_code, customer_name, status, total,
-         payment_method, payment_status, paid_at, notes, fulfillment
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING *`,
-      [
+     order_code, tracking_code, customer_name, status, total,
+     payment_method, payment_status, paid_at, notes, fulfillment
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      RETURNING *`,
+          [
         finalOrderCode,
+        trackingCode,
         finalCustomerName,
         'Menunggu',
         finalTotal,
