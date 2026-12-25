@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import heroImg from '../assets/img/hero.jpg';
 import { formatRupiah } from '../utils/formatCurrency';
 
@@ -13,15 +13,17 @@ const normalizeList = (payload) => {
 const getItemCategory = (item) =>
   String(item?.category_name ?? item?.category ?? '').trim();
 
-function resolveMenuImage(image) {
+const resolveMenuImage = (image) => {
   if (!image || typeof image !== 'string' || !image.trim()) {
     return heroImg;
   }
+
   const trimmed = image.trim();
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+  if (/^(https?:\/\/|blob:|data:)/i.test(trimmed)) {
     return trimmed;
   }
-  return `/${trimmed.replace(/^\/+/, '')}`;
+
+  return `/${trimmed.replace(/^\.?\//, '').replace(/^\/+/, '')}`;
 }
 
 function Main({ onAddItem }) {
@@ -236,16 +238,19 @@ function Main({ onAddItem }) {
                   key={item.id}
                   className="bg-[#f6efe4] border border-[#39291f]/10 rounded-lg overflow-hidden flex flex-row sm:flex-col shadow-sm"
                 >
-                  <img
-                    src={resolveMenuImage(item.image)}
-                    alt={item.name}
-                    onError={(event) => {
-                      if (event.currentTarget.src !== heroImg) {
-                        event.currentTarget.src = heroImg;
-                      }
-                    }}
-                    className="w-28 h-28 sm:w-full sm:h-auto sm:aspect-[4/3] shrink-0 object-cover bg-[#d9c9b2]"
-                  />
+                  <div className="w-28 h-28 sm:w-full sm:h-auto sm:aspect-square shrink-0 overflow-hidden bg-[#d9c9b2]">
+                    <img
+                      src={resolveMenuImage(item.image)}
+                      alt={item.name}
+                      loading="lazy"
+                      onError={(event) => {
+                        if (event.currentTarget.src !== heroImg) {
+                          event.currentTarget.src = heroImg;
+                        }
+                      }}
+                      className="h-full w-full object-cover object-[50%_30%]"
+                    />
+                  </div>
                   <div className="p-3 sm:p-5 flex flex-col flex-1 min-w-0">
                     {item.category && (
                       <span className="text-[11px] font-medium uppercase tracking-wide text-[#B98F5E]">

@@ -4,12 +4,18 @@ import { formatRupiah } from '../../utils/formatCurrency'
 
 const MENU_API_URL = 'http://localhost:3001/api/menu'
 
-const resolveImageSrc = (src) => {
-  if (!src) return ''
-  if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/')) {
-    return src
+
+const resolveMenuImage = (image) => {
+  if (!image || typeof image !== 'string' || !image.trim()) {
+    return heroImg;
   }
-  return `/${src.replace(/^\.?\//, '')}`
+
+  const trimmed = image.trim();
+  if (/^(https?:\/\/|blob:|data:)/i.test(trimmed)) {
+    return trimmed;
+  }
+
+  return `/${trimmed.replace(/^\.?\//, '').replace(/^\/+/, '')}`;
 }
 
 const normalizeMenuList = (payload) => {
@@ -142,37 +148,41 @@ function DaftarMenu() {
         ) : (
           <section className="mt-5 grid grid-cols-1 gap-3 sm:mt-8 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3">
             {visibleItems.map((item) => {
-              const imageSrc = resolveImageSrc(item.image)
+              const imageSrc = resolveMenuImage(item.image)
               const itemCategory = getItemCategory(item)
 
               return (
                 <article
                   key={item.id}
-                  className="flex flex-row overflow-hidden rounded-lg border border-[#39291f]/10 bg-[#f6efe4] shadow-sm sm:flex-col"
+                  className="bg-[#f6efe4] border border-[#39291f]/10 rounded-lg overflow-hidden flex flex-row sm:flex-col shadow-sm"
                 >
-                  <img
-                    src={imageSrc}
-                    alt={item.name}
-                    loading="lazy"
-                    onError={(e) => {
-                      e.currentTarget.style.display = 'none'
-                    }}
-                    className="h-28 w-28 shrink-0 bg-[#d9c9b2] object-cover sm:h-auto sm:aspect-[4/3] sm:w-full"
-                  />
-                  <div className="flex min-w-0 flex-1 flex-col p-3 sm:p-5">
-                    {itemCategory && (
+                  <div className="w-28 h-28 sm:w-full sm:h-auto sm:aspect-square shrink-0 overflow-hidden bg-[#d9c9b2]">
+                    <img
+                      src={resolveMenuImage(item.image)}
+                      alt={item.name}
+                      loading="lazy"
+                      onError={(event) => {
+                        if (event.currentTarget.src !== heroImg) {
+                          event.currentTarget.src = heroImg;
+                        }
+                      }}
+                      className="h-full w-full object-cover object-[50%_30%]"
+                    />
+                  </div>
+                  <div className="p-3 sm:p-5 flex flex-col flex-1 min-w-0">
+                    {item.category && (
                       <span className="text-[11px] font-medium uppercase tracking-wide text-[#B98F5E]">
-                        {itemCategory}
+                        {item.category}
                       </span>
                     )}
-                    <h2 className="mt-0.5 text-base font-semibold text-[#39291f] sm:text-lg">
+                    <h3 className="mt-0.5 text-base sm:text-lg font-semibold text-[#39291f]">
                       {item.name}
-                    </h2>
-                    <p className="mt-0.5 flex-1 text-xs font-light text-[#665547] line-clamp-2 sm:mt-1 sm:text-sm">
+                    </h3>
+                    <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-[#665547] font-light flex-1 line-clamp-2">
                       {item.description}
                     </p>
-                    <div className="mt-2 flex items-center justify-between gap-2 sm:mt-5">
-                      <span className="text-sm font-semibold text-[#B98F5E] sm:text-base">
+                    <div className="mt-2 sm:mt-5 flex items-center justify-between gap-2">
+                      <span className="text-sm sm:text-base text-[#B98F5E] font-semibold">
                         {formatRupiah(item.price)}
                       </span>
                       <Link

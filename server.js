@@ -4,17 +4,23 @@ import authRouter from './routes/auth.js'
 import orderRouter from './routes/orders.js'
 import menuRouter from './routes/menu.js'
 import paymentRouter from './routes/payments.js'
-import { pool } from './config/db.js' 
+import { pool } from './config/db.js'
+import { fileURLToPath } from 'node:url'
 
 const app = express()
 
 app.use(cors({ origin: 'http://localhost:5173' }))
-app.use(express.json())
+app.use(express.json({ limit: '8mb' }))
+app.use(
+  '/uploads',
+  express.static(fileURLToPath(new URL('./public/uploads/', import.meta.url)))
+)
 
 app.use(authRouter)
 app.use(orderRouter)
 app.use(menuRouter)
 app.use(paymentRouter)
+
 async function testDbConnection() {
   try {
     await pool.query('SELECT NOW()')

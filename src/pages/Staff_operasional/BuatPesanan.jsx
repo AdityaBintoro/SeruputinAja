@@ -261,11 +261,11 @@ function BuatPesanan() {
   }
 
   const resolveImageSrc = (src) => {
-    if (!src) return ''
-    if (src.startsWith('http://') || src.startsWith('https://') || src.startsWith('/')) {
-      return src
-    }
-    return `/${src.replace(/^\.?\//, '')}`
+    if (!src || typeof src !== 'string') return ''
+    const trimmed = src.trim()
+    if (!trimmed) return ''
+    if (/^(https?:\/\/|blob:|data:)/i.test(trimmed)) return trimmed
+    return `/${trimmed.replace(/^\.?\//, '').replace(/^\/+/, '')}`
   }
 
   return (

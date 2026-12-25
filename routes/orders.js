@@ -1,18 +1,26 @@
 import express from 'express'
-import { pool } from '../config/db.js'
 import crypto from 'node:crypto'
+import { pool } from '../config/db.js'
 
 const router = express.Router()
 
-const nextStatusMap = {
+const NEXT_STATUS_MAP = {
   Menunggu: 'Sedang Diramu',
   'Sedang Diramu': 'Siap Diambil',
   'Siap Diambil': 'Selesai',
 }
 
+const ARCHIVE_STATUSES = ['Selesai', 'Dibatalkan', 'Completed', 'Cancelled']
+const ACTIVE_STATUSES = ['Menunggu', 'Sedang Diramu', 'Siap Diambil']
+
 function normalizePaymentMethod(rawMethod) {
   const val = String(rawMethod || '').toLowerCase()
-  if (val.includes('gateway') || val.includes('qris') || val.includes('ewallet') || val.includes('va')) {
+  if (
+    val.includes('gateway') ||
+    val.includes('qris') ||
+    val.includes('ewallet') ||
+    val.includes('va')
+  ) {
     return 'payment_gateway'
   }
   return 'tunai'
@@ -32,8 +40,7 @@ function formatPaymentStatus(status) {
   if (status === 'paid') return 'Lunas'
   if (status === 'pending') return 'Menunggu Pembayaran'
   if (status === 'failed') return 'Gagal'
-  if (status === 'expired') return 'Kedaluwarsa'
-  if (status === 'expire') return 'Kedaluwarsa'
+  if (status === 'expired' || status === 'expire') return 'Kedaluwarsa'
   return 'Belum Bayar (Kasir)'
 }
 
@@ -46,17 +53,18 @@ function formatOrder(order, items = [], extra = {}) {
     invoiceId: order.order_code,
     queueNumber: order.queue_number ?? order.id,
     customerName: order.customer_name || 'Pelanggan',
-    paymentMethod: order.payment_method === 'payment_gateway'
-      ? 'Payment Gateway'
-      : 'Bayar di Kasir',
+    paymentMethod:
+      order.payment_method === 'payment_gateway'
+        ? 'Payment Gateway'
+        : 'Bayar di Kasir',
     paymentStatus: formatPaymentStatus(order.payment_status),
     total: Number(order.total),
     paidAt: order.paid_at,
     createdAt: order.created_at
       ? new Date(order.created_at).toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+          hour: '2-digit',
+          minute: '2-digit',
+        })
       : '',
     items,
   }
@@ -101,29 +109,76 @@ router.get('/api/orders', async (req, res) => {
     `)
 
     const showAll = req.query.all === 'true'
+    const statusFilter = String(req.query.status || '').trim().toLowerCase()
+    const search = String(req.query.search || '').trim()
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50))
+    const conditions = []
+    const values = []
 
-    const queryText = showAll
-      ? `SELECT *
-         FROM orders
-         ORDER BY
-           CASE WHEN status = 'Selesai' THEN 1 ELSE 0 END ASC,
-           CASE WHEN status <> 'Selesai' THEN id END ASC,
-           CASE WHEN status = 'Selesai' THEN id END DESC`
-      : `SELECT *
-         FROM orders
-         WHERE (created_at AT TIME ZONE 'Asia/Jakarta')::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date
-           AND status IN ('Menunggu', 'Sedang Diramu', 'Siap Diambil', 'Selesai')
-         ORDER BY
-           CASE WHEN status = 'Selesai' THEN 1 ELSE 0 END ASC,
-           CASE WHEN status <> 'Selesai' THEN id END ASC,
-           CASE WHEN status = 'Selesai' THEN id END DESC`
+    if (!showAll) {
+      values.push('Asia/Jakarta')
+      const tzParam = `$${values.length}`
+      conditions.push(`(created_at AT TIME ZONE ${tzParam})::date = (NOW() AT TIME ZONE ${tzParam})::date`)
+    }
 
-    const result = await pool.query(queryText)
+    if (statusFilter === 'active') {
+      values.push(ACTIVE_STATUSES)
+      conditions.push(`status = ANY($${values.length})`)
+    } else if (statusFilter === 'archive') {
+      values.push(ARCHIVE_STATUSES)
+      conditions.push(`status = ANY($${values.length})`)
+    } else if (!showAll) {
+      values.push([...ACTIVE_STATUSES, 'Selesai'])
+      conditions.push(`status = ANY($${values.length})`)
+    }
+
+    if (search) {
+      values.push(`%${search}%`)
+      const searchParam = `$${values.length}`
+      conditions.push(`(
+        COALESCE(order_code, '') ILIKE ${searchParam}
+        OR COALESCE(customer_name, '') ILIKE ${searchParam}
+        OR COALESCE(status, '') ILIKE ${searchParam}
+        OR COALESCE(payment_status, '') ILIKE ${searchParam}
+        OR COALESCE(payment_method, '') ILIKE ${searchParam}
+        OR id::text ILIKE ${searchParam}
+      )`)
+    }
+
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+    const countResult = await pool.query(
+      `SELECT COUNT(*)::int AS total FROM orders ${whereClause}`,
+      values
+    )
+    const total = countResult.rows[0].total
+    const totalPages = Math.max(1, Math.ceil(total / limit))
+    const safePage = Math.min(page, totalPages)
+    const safeOffset = (safePage - 1) * limit
+
+    values.push(limit, safeOffset)
+    const result = await pool.query(
+      `SELECT *
+       FROM orders
+       ${whereClause}
+       ORDER BY
+         CASE WHEN status = 'Selesai' THEN 1 ELSE 0 END ASC,
+         CASE WHEN status <> 'Selesai' THEN id END ASC,
+         CASE WHEN status = 'Selesai' THEN id END DESC
+       LIMIT $${values.length - 1} OFFSET $${values.length}`,
+      values
+    )
+
     const itemsByOrder = await getOrderItems(result.rows.map((order) => order.id))
     const orders = result.rows.map((order) =>
       formatOrder(order, itemsByOrder.get(String(order.id)) || [])
     )
-    return res.json({ success: true, data: orders })
+
+    return res.json({
+      success: true,
+      data: orders,
+      pagination: { page: safePage, limit, total, totalPages },
+    })
   } catch (err) {
     console.error('Gagal mengambil daftar pesanan:', err)
     return res.status(500).json({ success: false, message: 'Gagal mengambil data pesanan.' })
@@ -141,7 +196,7 @@ router.get('/api/orders/:id', async (req, res) => {
           OR payment_reference = $1
           OR tracking_code = $1
        LIMIT 1`,
-      [orderKey],
+      [orderKey]
     )
     const order = result.rows[0]
 
@@ -183,7 +238,8 @@ router.post('/api/orders', async (req, res) => {
     })
   }
 
-  const finalCustomerName = String(customer_name ?? customerName ?? 'Pelanggan').trim() || 'Pelanggan'
+  const finalCustomerName =
+    String(customer_name ?? customerName ?? 'Pelanggan').trim() || 'Pelanggan'
   const computedItemsTotal = items.reduce((sum, item) => {
     const qty = Number(item.qty ?? item.quantity ?? 1)
     const unitPrice = Number(item.unit_price ?? item.unitPrice ?? item.price ?? 0)
@@ -192,23 +248,28 @@ router.post('/api/orders', async (req, res) => {
 
   const finalTotal = Number(total_amount ?? total ?? computedItemsTotal)
   const dbPaymentMethod = normalizePaymentMethod(payment_method ?? paymentMethod)
-  const dbPaymentStatus = normalizePaymentStatus(payment_status ?? paymentStatus, dbPaymentMethod)
+  const dbPaymentStatus = normalizePaymentStatus(
+    payment_status ?? paymentStatus,
+    dbPaymentMethod
+  )
   const finalOrderCode =
-    order_code || `ORD-${String(Date.now()).slice(-4)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
+    order_code ||
+    `ORD-${String(Date.now()).slice(-4)}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`
 
   const trackingCode = crypto.randomBytes(16).toString('hex')
   const client = await pool.connect()
+
   try {
     await client.query('BEGIN')
 
     const orderInsert = await client.query(
       `INSERT INTO orders (
-     order_code, tracking_code, customer_name, status, total,
-     payment_method, payment_status, paid_at, notes, fulfillment
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      RETURNING *`,
-          [
+         order_code, tracking_code, customer_name, status, total,
+         payment_method, payment_status, paid_at, notes, fulfillment
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [
         finalOrderCode,
         trackingCode,
         finalCustomerName,
@@ -238,15 +299,17 @@ router.post('/api/orders', async (req, res) => {
 
     await client.query('COMMIT')
 
+    const formattedItems = items.map((item) => ({
+      id: item.menu_item_id ?? item.menuItemId ?? item.id,
+      name: item.name || '',
+      quantity: Number(item.qty ?? item.quantity ?? 1),
+      price: Number(item.unit_price ?? item.unitPrice ?? item.price ?? 0),
+    }))
+
     return res.status(201).json({
       success: true,
       message: 'Pesanan masuk ke antrean.',
-      data: formatOrder(savedOrder, items.map((item) => ({
-        id: item.menu_item_id ?? item.menuItemId ?? item.id,
-        name: item.name || '',
-        quantity: Number(item.qty ?? item.quantity ?? 1),
-        price: Number(item.unit_price ?? item.unitPrice ?? item.price ?? 0),
-      })), {
+      data: formatOrder(savedOrder, formattedItems, {
         fulfillment,
         notes: String(notes || '').trim(),
       }),
@@ -262,8 +325,6 @@ router.post('/api/orders', async (req, res) => {
     client.release()
   }
 })
-
-
 
 router.patch('/api/orders/:id/pay', async (req, res) => {
   try {
@@ -330,9 +391,7 @@ router.patch('/api/orders/:id/pay', async (req, res) => {
         ...formatted,
         paymentStatus: 'Lunas',
         cashReceived: isCashPayment ? received : cashReceived ?? null,
-        changeAmount: isCashPayment
-          ? received - orderTotal
-          : changeAmount ?? null,
+        changeAmount: isCashPayment ? received - orderTotal : changeAmount ?? null,
       },
     })
   } catch (err) {
@@ -355,7 +414,7 @@ router.patch('/api/orders/:id/status', async (req, res) => {
     }
 
     const currentStatus = currentOrder.status || 'Menunggu'
-    const nextStatus = nextStatusMap[currentStatus]
+    const nextStatus = NEXT_STATUS_MAP[currentStatus]
     if (!nextStatus) {
       return res.status(400).json({
         success: false,
@@ -392,14 +451,13 @@ router.patch('/api/orders/:id/status', async (req, res) => {
 
 router.get('/api/history-orders', async (req, res) => {
   try {
-    const queryText = `
+    const result = await pool.query(`
       SELECT *
       FROM orders
       WHERE (created_at AT TIME ZONE 'Asia/Jakarta')::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date
         AND status = 'Selesai'
       ORDER BY id DESC
-    `
-    const result = await pool.query(queryText)
+    `)
     const itemsByOrder = await getOrderItems(result.rows.map((order) => order.id))
     const orders = result.rows.map((order) =>
       formatOrder(order, itemsByOrder.get(String(order.id)) || [])

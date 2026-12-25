@@ -8,6 +8,7 @@ import CheckoutPage from './pages/checkout/CheckoutPage'
 import OrderStatusView from './pages/checkout/OrderStatusView'
 import StaffLoginPage from './pages/login/StaffLoginPage'
 import StaffPage from './pages/Staff_operasional/StaffPage'
+import AdminPage from './pages/admin/AdminPage'
 import ProtectedRoute from './components/ProtectedRoute'
 
 function AppLayout({
@@ -24,12 +25,17 @@ function AppLayout({
   const isStaffPage =
     pathname === '/Staff_operasional' ||
     pathname.startsWith('/Staff_operasional/')
+  const isAdminPage =
+    pathname === '/panel-admin' ||
+    pathname.startsWith('/panel-admin/')
   const isLoginPage = pathname === '/login-staff-seruputin'
-  const isOrderStatusPage = pathname === '/checkout' || pathname.startsWith('/checkout/') 
-  || pathname.startsWith('/order-status/')
+  const isOrderStatusPage =
+    pathname === '/checkout' ||
+    pathname.startsWith('/checkout/') ||
+    pathname.startsWith('/order-status/')
 
-
-  const showHeader = !isStaffPage && !isLoginPage && !isOrderStatusPage;
+  const hideChrome = isStaffPage || isAdminPage || isLoginPage || isOrderStatusPage
+  const showHeader = !hideChrome
 
   return (
     <div className="min-h-screen bg-ink text-[#39291f] font-sans antialiased">
@@ -66,8 +72,17 @@ function AppLayout({
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/panel-admin/*"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminPage />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
-      {!isStaffPage && !isLoginPage && !isOrderStatusPage && <Footer />}
+
+      {!hideChrome && <Footer />}
     </div>
   )
 }

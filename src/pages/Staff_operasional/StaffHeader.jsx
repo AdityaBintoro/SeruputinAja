@@ -17,9 +17,7 @@ function KasirHeader() {
       <div className="mx-auto flex max-w-6xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
           to="/Staff_operasional"
-          className="text-lg font-bold tracking-tight text-[#39291f]"
-        >
-          SeruputinAja
+          className="text-xl font-bold italic tracking-tight"> Seruputin<span className="text-tan">aja</span>
           <span className="ml-2 text-sm font-semibold text-tan">Panel Staff Operasional</span>
         </Link>
 
