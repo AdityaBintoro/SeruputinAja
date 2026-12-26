@@ -116,6 +116,41 @@ function normalizeMenuImagePath(rawImage) {
 router.get('/api/menu', async (req, res) => {
   try {
     const result = await pool.query(`
+    SELECT
+      m.id,
+      m.name,
+      m.category_id,
+      c.name AS category_name,
+      COALESCE(c.name, '') AS category,
+      m.description,
+      m.price,
+      m.image,
+      m.is_available AS is_active
+    FROM menu_items m
+    LEFT JOIN categories c ON c.id = m.category_id
+    WHERE COALESCE(m.is_available, true) = true
+    ORDER BY m.id ASC
+  `)
+    res.json(result.rows)
+  } catch (err) {
+    console.error('Gagal mengambil menu_items:', err)
+    res.status(500).json({ success: false, message: 'Gagal memuat data menu' })
+  }
+})
+
+router.get('/api/menu/admin', requireRole('admin'), async (req, res) => {
+  try {
+    const statusFilter = String(req.query.status || '').toLowerCase()
+    const conditions = []
+    const params = []
+    if (statusFilter === 'inactive') {
+      conditions.push(`COALESCE(m.is_available, true) = false`)
+    } else if (statusFilter === 'active') {
+      conditions.push(`COALESCE(m.is_available, true) = true`)
+    }
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''
+    const result = await pool.query(
+      `
       SELECT
         m.id,
         m.name,
@@ -124,53 +159,19 @@ router.get('/api/menu', async (req, res) => {
         COALESCE(c.name, '') AS category,
         m.description,
         m.price,
-        m.image
+        m.image,
+        m.is_available AS is_active
       FROM menu_items m
       LEFT JOIN categories c ON c.id = m.category_id
+      ${whereClause}
       ORDER BY m.id ASC
-    `)
+      `,
+      params
+    )
     res.json(result.rows)
   } catch (err) {
-    console.error('Gagal mengambil menu_items:', err)
+    console.error('Gagal mengambil menu_items admin:', err)
     res.status(500).json({ success: false, message: 'Gagal memuat data menu' })
-  }
-})
-
-router.get('/api/categories', async (req, res) => {
-  try {
-    const result = await pool.query(
-      'SELECT id, name FROM categories ORDER BY id ASC'
-    )
-    res.json({ success: true, data: result.rows })
-  } catch (err) {
-    console.error('Gagal mengambil kategori:', err)
-    res.status(500).json({ success: false, message: 'Gagal memuat kategori.' })
-  }
-})
-
-router.post('/api/categories', requireRole('admin'), async (req, res) => {
-  const name = String(req.body?.name || '').trim()
-  if (!name) {
-    return res.status(400).json({ success: false, message: 'Nama kategori wajib diisi.' })
-  }
-
-  try {
-    const existing = await pool.query(
-      'SELECT id, name FROM categories WHERE LOWER(name) = LOWER($1) LIMIT 1',
-      [name]
-    )
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ success: false, message: 'Kategori sudah ada.' })
-    }
-
-    const result = await pool.query(
-      'INSERT INTO categories (name) VALUES ($1) RETURNING id, name',
-      [name]
-    )
-    res.status(201).json({ success: true, data: result.rows[0] })
-  } catch (err) {
-    console.error('Gagal menambah kategori:', err)
-    res.status(500).json({ success: false, message: 'Gagal menambah kategori.' })
   }
 })
 
@@ -334,6 +335,51 @@ router.delete('/api/menu/:id', requireRole('admin'), async (req, res) => {
   } catch (err) {
     console.error('Gagal menghapus menu:', err)
     res.status(500).json({ success: false, message: 'Gagal menghapus menu.' })
+  }
+})
+
+router.patch('/api/menu/:id/status', requireRole('admin'), async (req, res) => {
+  const id = parseMenuId(req.params.id)
+  if (!id) {
+    return res.status(400).json({ success: false, message: 'ID menu tidak valid.' })
+  }
+
+  const { status, is_active } = req.body ?? {}
+
+  let nextActive
+  if (typeof is_active === 'boolean') {
+    nextActive = is_active
+  } else if (status === 'active' || status === 'inactive') {
+    nextActive = status === 'active'
+  }
+
+  if (typeof nextActive !== 'boolean') {
+    return res.status(400).json({
+      success: false,
+      message: 'Body harus menyertakan status (active/inactive) atau is_active (boolean)',
+    })
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE menu_items
+       SET is_available = $1
+       WHERE id = $2
+       RETURNING *, is_available AS is_active`,
+      [nextActive, id]
+    )
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({ success: false, message: 'Menu tidak ditemukan' })
+    }
+
+    return res.json({ success: true, data: result.rows[0] })
+  } catch (err) {
+    console.error('Gagal memperbarui status menu:', err)
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memperbarui status menu.',
+    })
   }
 })
 

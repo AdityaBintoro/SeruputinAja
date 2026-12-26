@@ -133,6 +133,13 @@ router.get('/api/orders', async (req, res) => {
       conditions.push(`status = ANY($${values.length})`)
     }
 
+    if (!showAll || statusFilter === 'active') {
+      conditions.push(`(
+        LOWER(COALESCE(payment_method, '')) NOT IN ('payment_gateway', 'payment gateway')
+        OR LOWER(COALESCE(payment_status, '')) IN ('paid', 'lunas')
+      )`)
+    }
+
     if (search) {
       values.push(`%${search}%`)
       const searchParam = `$${values.length}`

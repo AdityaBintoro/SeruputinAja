@@ -22,6 +22,15 @@ async function parseJsonSafe(response) {
   }
 }
 
+function getOrderSortTimestamp(order) {
+  const raw = order?.created_at || order?.createdAt || order?.paid_at || order?.paidAt || ''
+  if (raw) {
+    const parsed = new Date(raw)
+    if (!Number.isNaN(parsed.getTime())) return parsed.getTime()
+  }
+  return 0
+}
+
 export default function OverviewPage() {
   const [stats, setStats] = useState(null)
   const [todayOrders, setTodayOrders] = useState([])
@@ -36,7 +45,7 @@ export default function OverviewPage() {
     try {
       const headers = buildHeaders()
       const [ordersRes, menuRes] = await Promise.allSettled([
-        fetch(`${API_BASE_URL}/orders?all=true`, { headers }),
+        fetch(`${API_BASE_URL}/orders?all=true&limit=100`, { headers }),
         fetch(`${API_BASE_URL}/menu`, { headers }),
       ])
 
@@ -86,10 +95,23 @@ export default function OverviewPage() {
         return String(raw).slice(0, 10) === todayKey
       })
 
-      const sourceOrders = filteredToday.length > 0 ? filteredToday : orders
-      const revenue = sourceOrders.reduce((sum, order) => {
+      const fallbackOrders = [...orders].sort((a, b) => {
+        const diff = getOrderSortTimestamp(b) - getOrderSortTimestamp(a)
+        if (diff !== 0) return diff
+        return (Number(b?.id) || 0) - (Number(a?.id) || 0)
+      })
+
+      const displayOrders = filteredToday.length > 0 ? filteredToday : fallbackOrders
+      const revenue = displayOrders.reduce((sum, order) => {
         const status = String(order?.status || '').toLowerCase()
-        if (status === 'cancelled' || status === 'canceled' || status === 'batal') return sum
+        if (
+          status === 'cancelled' ||
+          status === 'canceled' ||
+          status === 'dibatalkan' ||
+          status === 'batal'
+        ) {
+          return sum
+        }
         return sum + (Number(order?.total_price ?? order?.total ?? 0) || 0)
       }, 0)
 
@@ -119,7 +141,7 @@ export default function OverviewPage() {
       ])
 
       setIsFallbackOrders(filteredToday.length === 0 && orders.length > 0)
-      setTodayOrders((filteredToday.length > 0 ? filteredToday : orders).slice(0, 5))
+      setTodayOrders(displayOrders.slice(0, 5))
 
       if (ordersError && menuError) {
         setError(ordersError)

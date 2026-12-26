@@ -46,7 +46,8 @@ export function requireRole(...allowedRoles) {
 }
 
 router.post('/api/login', async (req, res) => {
-  const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : ''
+  const rawUsername =
+    typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : ''
   const rawPassword = typeof req.body?.password === 'string' ? req.body.password : ''
 
   if (!rawUsername || !rawPassword) {
@@ -58,7 +59,7 @@ router.post('/api/login', async (req, res) => {
 
   try {
     const result = await pool.query(
-      'SELECT id, username, password, name, role FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1',
+      'SELECT id, username, password, name, role, is_active FROM users WHERE username = $1 LIMIT 1',
       [rawUsername]
     )
 
@@ -78,11 +79,30 @@ router.post('/api/login', async (req, res) => {
       })
     }
 
+    if (foundUser.is_active === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Akun ini sudah dinonaktifkan. Hubungi admin.',
+      })
+    }
+
+    const updateResult = await pool.query(
+      `UPDATE users
+       SET last_login_at = NOW(), updated_at = NOW()
+       WHERE id = $1
+       RETURNING last_login_at`,
+      [foundUser.id]
+    )
+
+    const lastLoginAt = updateResult.rows[0]?.last_login_at ?? null
+
     const safeUser = {
       id: foundUser.id,
       username: foundUser.username,
       name: foundUser.name,
       role: foundUser.role,
+      is_active: foundUser.is_active,
+      last_login_at: lastLoginAt,
     }
 
     const token = jwt.sign(safeUser, JWT_SECRET, {

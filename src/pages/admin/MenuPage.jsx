@@ -74,8 +74,8 @@ export default function MenuPage() {
     setError('')
     try {
       const [menuPayload, categoryPayload] = await Promise.all([
-        fetchApi('/menu'),
-        fetchApi('/categories'),
+        fetchApi('/menu/admin'),
+        fetchApi('/categories/admin'),
       ])
       setMenus(normalizeList(menuPayload))
       setCategories(normalizeList(categoryPayload))
@@ -146,6 +146,31 @@ export default function MenuPage() {
     }
   }
 
+  const handleToggleActive = async (item) => {
+    const menuKey = getMenuKey(item)
+    if (!menuKey) {
+      setError(`ID menu "${item.name}" tidak valid untuk diubah statusnya.`)
+      return
+    }
+
+    const nextIsActive = item?.is_active === false || item?.status === 'inactive'
+    const payload = {
+      status: nextIsActive ? 'active' : 'inactive',
+      is_active: nextIsActive,
+    }
+
+    setError('')
+    try {
+      await fetchApi(`/menu/${encodeURIComponent(menuKey)}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })
+      await loadData()
+    } catch (err) {
+      setError(err?.message || 'Gagal mengubah status menu.')
+    }
+  }
+
   return (
     <Card className="rounded-2xl border-[#e5dccb] bg-white">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -180,8 +205,8 @@ export default function MenuPage() {
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
                 className={`rounded-full border px-3 py-1 text-xs transition ${active
-                    ? 'border-[#2b1e16] bg-[#2b1e16] text-white'
-                    : 'border-[#e5dccb] bg-[#faf7f1] text-[#6f5847] hover:bg-[#f1eadc]'
+                  ? 'border-[#2b1e16] bg-[#2b1e16] text-white'
+                  : 'border-[#e5dccb] bg-[#faf7f1] text-[#6f5847] hover:bg-[#f1eadc]'
                   }`}
               >
                 {cat}
@@ -210,7 +235,7 @@ export default function MenuPage() {
               return (
                 <div
                   key={menuKey || idx}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[#e5dccb] bg-[#faf7f1] p-3.5"
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-[#e5dccb] bg-[#faf7f1] p-3.5"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {imgSrc && (
@@ -220,15 +245,25 @@ export default function MenuPage() {
                         className="h-11 w-11 shrink-0 rounded-lg border border-[#e5dccb] object-cover"
                       />
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-[#2b1e16]">{item.name}</p>
-                      <p className="text-xs tabular-nums text-[#6f5847]">
+                      <p className="truncate text-xs tabular-nums text-[#6f5847]">
                         {formatRupiah(item.price)}
                         {catLabel ? ` · ${catLabel}` : ''}
                       </p>
                     </div>
                   </div>
-                  <div className="flex shrink-0 gap-1.5">
+
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={!menuKey}
+                      onClick={() => handleToggleActive(item)}
+                    >
+                      {item.is_active === false || item.status === 'inactive' ? 'Aktifkan' : 'Nonaktifkan'}
+                    </Button>
                     <Button
                       type="button"
                       size="sm"

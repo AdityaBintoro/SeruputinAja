@@ -7,7 +7,7 @@ const BASE_PATH = '/panel-admin'
 const NAV_ITEMS = [
   { id: 'overview', label: 'Ringkasan', to: BASE_PATH, end: true },
   { id: 'orders', label: 'Pesanan', to: `${BASE_PATH}/orders` },
-  { id: 'history', label: 'Riwayat', to: `${BASE_PATH}/history` },
+  // { id: 'history', label: 'Riwayat', to: `${BASE_PATH}/history` },
   { id: 'reports', label: 'Laporan', to: `${BASE_PATH}/reports` },
   { id: 'menu', label: 'Menu', to: `${BASE_PATH}/menu` },
   { id: 'categories', label: 'Kategori', to: `${BASE_PATH}/categories` },

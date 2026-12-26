@@ -4,6 +4,8 @@ import authRouter from './routes/auth.js'
 import orderRouter from './routes/orders.js'
 import menuRouter from './routes/menu.js'
 import paymentRouter from './routes/payments.js'
+import categoriesRouter from './routes/categories.js'
+import usersRouter from './routes/users.js'
 import { pool } from './config/db.js'
 import { fileURLToPath } from 'node:url'
 
@@ -20,7 +22,8 @@ app.use(authRouter)
 app.use(orderRouter)
 app.use(menuRouter)
 app.use(paymentRouter)
-
+app.use(categoriesRouter)
+app.use(usersRouter)
 async function testDbConnection() {
   try {
     await pool.query('SELECT NOW()')
